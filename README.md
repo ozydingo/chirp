@@ -4,28 +4,6 @@ An offline language of whistles, warbles, pulses and clicks that one phone speak
 
 The first milestone is a fun demo, not a product. Work is tracked in the **Chirp** project in Linear (AND-25 onward).
 
-## Repository layout
-
-```
-research/   Python research harness (the source of truth for the language)
-  v3.py           current language (v1.3): notes, sound rules, lexicon, synthesis, decoder
-  vocab.py        condensed "caveman" English: dropped words, folded synonyms, frequency tiers
-  codec.py        start-chirp synthesis and sync (from v0); noise.py: simulated crowd/echo channel
-  train3.py       trains the texture classifier -> tex3.json
-  eval3.py        end-to-end accuracy across noise conditions
-  confusion3.py   note-level confusion matrix and word errors by note type
-  export3.py      exports web/data/v3data.json and test vectors for tests/parity.js
-  archive/        frozen snapshots of earlier versions (v0, v1, v1_2), each runnable on its own
-web/        browser version
-  src/            chirp-core.js (FFT, start chirp, v0 codec), chirp3.js (v1.3 codec), page.html (demo UI template)
-  data/           v3data.json (generated), crowd-noise.b64, results.json
-  build.py        assembles the self-contained web/index.html
-  index.html      built demo page (also published as a Claude artifact)
-tests/      parity.js: checks that the JS codec matches Python exactly
-docs/       language.md (design and glossary), results.md (evaluation history)
-audio/      listening samples (warble and pulse rates)
-```
-
 ## Common tasks
 
 ```sh
