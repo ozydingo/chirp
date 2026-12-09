@@ -391,7 +391,7 @@
     const toks = [], words = [];
     for (const [t, wi, gc] of r.seq) { toks.push(TOKS[wi]); words.push({ t: t * D.HOP / FS, tok: TOKS[wi] }); if (gc === 2) toks.push(","); else if (gc === 3) toks.push("."); }
     const ids = toks.filter((t) => t in TOK_ID).map((t) => TOK_ID[t]);
-    return { ok: r.ci === checkOf(ids), toks, words, text: tokensToText(toks), pre, end };
+    return { ok: r.ci === checkOf(ids), toks, words, text: tokensToText(toks), pre, end, endScore: sig.score };
   }
 
   root.Chirp3 = { init, cidx, clickTimes, condense, tokensToText, tokensToSeq, synth, sylWave, encodeText, decode, checkOf, get D() { return D; }, get LEX() { return LEX; }, get TOKS() { return TOKS; } };
