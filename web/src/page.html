@@ -4,9 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chirp Phrasebook</title>
-<meta name="claude:search" content="An offline chirp-and-whistle language for phones, version 1.3: English is condensed to caveman-style keywords, then spoken as plucked whistles: flat tones, glides, arches and dips, warbles, pulses and click trains, with natural pauses, drawn as a sonogram and decoded back to text through simulated crowd noise or from an uploaded recording. Includes a phrasebook of about 300 words drawn as pitch glyphs. Looks like a printed field-guide sonogram.">
+<meta name="claude:search" content="An offline chirp-and-whistle language for phones, version 1.3: English is condensed to caveman-style keywords, then spoken as plucked whistles: flat tones, glides, arches and dips, warbles, pulses and click trains, with natural pauses, drawn as a sonogram and decoded back to text through simulated crowd noise, live from the microphone, or from an uploaded recording. Includes a phrasebook of about 300 words drawn as pitch glyphs. Looks like a printed field-guide sonogram.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#ff6a13">
 <style>
 /* VOICE everyday, a working tool with a field-guide feel
    IDEA a birdsong field guide: every call printed as a sonogram, words captioned under their marks
@@ -136,25 +140,36 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 ol.steps{margin:0;padding-left:1.2em}
 ol.steps li{margin-bottom:6px}
 .up input{position:absolute;opacity:0;width:1px;height:1px}
-.up label{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;background:var(--acc);color:#111;font-weight:600;cursor:pointer}
-.up input:focus-visible+label{outline:3px solid var(--ink);outline-offset:2px}
+.up label{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--ink);font-weight:600;cursor:pointer}
+.up input:focus-visible+label{outline:3px solid var(--acc);outline-offset:2px}
+button.listen{background:var(--acc);border-color:var(--acc);color:#111}
+.meter{height:6px;border-radius:3px;background:var(--rule);overflow:hidden;margin:12px 0 4px;max-width:320px}
+.meter i{display:block;height:100%;width:0;background:var(--acc)}
+ul.inbox{list-style:none;margin:8px 0 0;padding:0}
+ul.inbox li{border-top:1px solid var(--rule);padding:8px 0}
+ul.inbox .heard{font-size:20px;margin:0}
+ul.inbox small{font-size:13px;color:var(--soft)}
 </style>
 <section class="band" style="background:var(--panel)">
  <div class="wrap two">
   <div>
    <h2>Try it with two phones</h2>
    <ol class="steps">
+    <li>On phone B, open this page and tap <b>Listen</b>. Allow the microphone.</li>
     <li>On phone A, open this page and tap <b>Play chirps</b> with the volume up.</li>
-    <li>On phone B, record it with any voice-memo app from a few steps away. Turn off any "enhance" or noise-reduction setting.</li>
-    <li>On phone B, open this page and upload the recording here.</li>
+    <li>Phone B shows each message a moment after it ends. Green means the check word matched.</li>
    </ol>
-   <p class="note">This page can't use the microphone directly, so for now you record first and then upload.</p>
+   <p class="note">To use it with no signal, open the page once while online, then add it to your home screen.</p>
+   <p class="note" style="margin-top:18px">No microphone access? Record the chirps with any voice-memo app, turning off any "enhance" or noise-reduction setting, and upload the recording.</p>
+   <div class="up" style="margin-top:10px"><input type="file" id="file" accept="audio/*,video/*"><label for="file">Upload a recording</label></div>
+   <div class="heard" id="fileout" style="margin-top:10px"></div>
+   <p class="note" id="filenote"></p>
   </div>
   <div>
-   <div class="up"><input type="file" id="file" accept="audio/*,video/*"><label for="file">Upload a recording</label></div>
-   <p class="note" style="margin-top:12px">Decoded:</p>
-   <div class="heard" id="fileout">–</div>
-   <p class="note" id="filenote"></p>
+   <div class="row"><button class="listen" id="listen">Listen</button></div>
+   <div class="meter" aria-hidden="true"><i id="level"></i></div>
+   <p class="note" id="lstatus" aria-live="polite">Not listening.</p>
+   <ul class="inbox" id="inbox" aria-live="polite"></ul>
   </div>
  </div>
 </section>
@@ -233,11 +248,13 @@ th{font-size:13px;color:var(--soft);font-weight:600;white-space:normal;vertical-
  </div>
 </section>
 
-<script>__CHIRP_JS__</script>
-<script>__CHIRP3_JS__</script>
+<script id="src-core">__CHIRP_JS__</script>
+<script id="src-chirp3">__CHIRP3_JS__</script>
+<script type="text/plain" id="src-listen">__LISTEN_JS__</script>
 <script>
 {
-Chirp3.init(__V3DATA__);
+const V3DATA = __V3DATA__;
+Chirp3.init(V3DATA);
 const NOISE_B64 = "__NOISE__";
 const RESULTS = __RESULTS__;
 const D = Chirp3.D;
@@ -362,7 +379,7 @@ function sim() {
   $("playsim").disabled = false;
 }
 async function onFile(f) {
-  $("fileout").className = "heard"; $("fileout").textContent = "Listening…"; $("filenote").textContent = "";
+  $("fileout").className = "heard"; $("fileout").textContent = "Decoding…"; $("filenote").textContent = "";
   try {
     const c = audio(), ab = await f.arrayBuffer();
     const buf = await new Promise((res, rej) => { const p = c.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); });
@@ -454,6 +471,63 @@ $("q").addEventListener("input", renderBook);
 $("book").addEventListener("click", (e) => { const b = e.target.closest("button[data-w]"); if (b) playWord(b.dataset.w); });
 let lastW = 0;
 const ro = new ResizeObserver(() => { const w = $("sono").clientWidth; if (enc && w !== lastW) { lastW = w; drawSono(enc.audio, $("sono")); caption(); } }); ro.observe($("sono"));
+// Live listening: the mic feeds a worker that runs ChirpListen (src-listen) and reports each message.
+let mic = null;
+function setStatus(t) { $("lstatus").textContent = t; }
+async function startListening() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("This browser can't use the microphone here. Open the page from its https:// address.");
+  // The browser's voice processing smears and gates chirps, so turn all of it off.
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+  const AC = window.AudioContext || window.webkitAudioContext;
+  let c; try { c = new AC({ sampleRate: 48000 }); } catch (e) { c = new AC(); }
+  await c.resume();
+  const code = ["src-core", "src-chirp3", "src-listen"].map((id) => $(id).textContent).join("\n");
+  const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+  const worker = new Worker(url); URL.revokeObjectURL(url);
+  worker.postMessage({ init: V3DATA, rate: c.sampleRate });
+  // ScriptProcessorNode is deprecated, but it needs no separate module file and works in every phone browser.
+  const node = c.createScriptProcessor(4096, 1, 1), mute = c.createGain(); mute.gain.value = 0;
+  const source = c.createMediaStreamSource(stream); source.connect(node); node.connect(mute); mute.connect(c.destination);
+  let peak = 0;
+  node.onaudioprocess = (e) => {
+    const x = Float32Array.from(e.inputBuffer.getChannelData(0));
+    for (const v of x) peak = Math.max(peak, Math.abs(v));
+    worker.postMessage({ audio: x }, [x.buffer]);
+  };
+  const meter = setInterval(() => { $("level").style.width = Math.min(100, Math.sqrt(peak) * 100).toFixed(0) + "%"; peak *= 0.5; }, 100);
+  worker.onmessage = ({ data }) => {
+    if (!mic) return;
+    if (data.state === "error") setStatus("Decoder error: " + data.error);
+    else if (data.state === "message") addHeard(data.result);
+    else setStatus(data.state === "hearing" ? "Hearing a message…" : `Listening. Last check took ${(data.ms / 1000).toFixed(1)} s.`);
+    setTimeout(() => mic && mic.worker === worker && worker.postMessage({ poll: true }), 1000);
+  };
+  worker.postMessage({ poll: true });
+  let wake = null; try { wake = await navigator.wakeLock.request("screen"); } catch (e) {}
+  mic = { stream, c, worker, meter, wake };
+  setStatus(`Listening at ${c.sampleRate / 1000} kHz.`);
+}
+function stopListening() {
+  if (!mic) return;
+  const m = mic; mic = null;
+  m.stream.getTracks().forEach((t) => t.stop()); m.c.close(); m.worker.terminate(); clearInterval(m.meter);
+  if (m.wake) m.wake.release().catch(() => {});
+  $("level").style.width = "0"; setStatus("Not listening.");
+}
+function addHeard(r) {
+  const li = document.createElement("li"), time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+  li.innerHTML = `<div class="heard ${r.ok ? "ok" : "bad"}">${chirpText(r.toks)}</div><small>${esc(time)} · ${r.ok ? "check word matches" : "check word doesn't match: some words are probably wrong"}</small>`;
+  $("inbox").prepend(li);
+}
+$("listen").addEventListener("click", async () => {
+  const b = $("listen");
+  if (mic) { stopListening(); b.textContent = "Listen"; return; }
+  b.disabled = true; setStatus("Starting the microphone…");
+  try { await startListening(); b.textContent = "Stop listening"; }
+  catch (e) { stopListening(); setStatus(e.name === "NotAllowedError" ? "Microphone access was blocked. Allow it in the browser's site settings, then try again." : String(e.message || e)); }
+  b.disabled = false;
+});
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});
 compose(); renderBook(); setTimeout(sim, 60);
 }
 </script>
