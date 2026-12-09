@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chirp Phrasebook</title>
+<meta name="claude:search" content="An offline chirp-and-whistle language for phones, version 1.3: English is condensed to caveman-style keywords, then spoken as plucked whistles: flat tones, glides, arches and dips, warbles, pulses and click trains, with natural pauses, drawn as a sonogram and decoded back to text through simulated crowd noise or from an uploaded recording. Includes a phrasebook of about 300 words drawn as pitch glyphs. Looks like a printed field-guide sonogram.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday, a working tool with a field-guide feel
+   IDEA a birdsong field guide: every call printed as a sonogram, words captioned under their marks
+   PICTURE the live sonogram of the composed message, captioned with the words it carries
+   COLOUR white paper / night slate; ink; robin orange accent for what was heard back
+   TYPE Archivo 800 titles + Archivo text
+   LAYOUT title across the top, sonogram full width beneath, composer and result below; phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121514);--ink:light-dark(#121514,#eef0ec);--soft:light-dark(#5d635f,#a6ada8);--rule:light-dark(#dfe2de,#2c3230);--panel:light-dark(#f3f4f1,#1b1f1e);--acc:#ff6a13;--ok:light-dark(#1f7a4d,#5fd39a);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,48px);text-wrap:balance}
+h2{font-size:24px;margin-bottom:10px}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.muted{color:var(--soft)}
+button{font:600 16px Archivo,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.primary{background:var(--ink);color:var(--bg)}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between}
+.top p{margin:6px 0 0;max-width:62ch}
+.stats{display:flex;gap:22px;flex-wrap:wrap}
+.stat b{display:block;font-size:26px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--soft)}
+.sono{margin-top:22px;border-top:2px solid var(--ink);border-bottom:1px solid var(--rule)}
+.sono .fig{position:relative;height:clamp(180px,26vw,280px)}
+.sono canvas{position:absolute;inset:0;width:100%;height:100%}
+.caps{position:relative;height:66px;font-size:13px}
+.caps span{position:absolute;white-space:nowrap;border-left:1.5px solid var(--ink);padding-left:4px;line-height:1.2}
+.caps span.par{border-color:var(--rule);color:var(--soft)}
+.axis{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);padding:4px 0}
+</style>
+<section class="band" style="padding-bottom:0">
+ <div class="wrap">
+  <div class="top">
+   <div>
+    <h1>Chirp phrasebook</h1>
+    <p class="muted">Version 1.3. Your message is boiled down to keywords, then whistled with plucked notes: glides, arches and dips, warbles, pulses and click trains, with natural pauses. Below it is drawn as a sonogram, captioned word by word.</p>
+   </div>
+   <div class="stats" id="stats"></div>
+  </div>
+  <div class="sono">
+   <div class="fig"><canvas id="sono"></canvas></div>
+   <div class="caps" id="caps"></div>
+  </div>
+  <div class="axis"><span>pitch 1.2 – 8 kHz</span><span id="dur"></span></div>
+ </div>
+</section>
+
+<style>
+.tool{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+@media(max-width:760px){.tool{grid-template-columns:minmax(0,1fr)}}
+textarea{width:100%;font:17px/1.4 Archivo,sans-serif;padding:12px 14px;border:1.5px solid var(--ink);border-radius:14px;background:var(--bg);color:var(--ink);resize:vertical;min-height:84px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chips button{min-height:36px;font-size:14px;font-weight:400;padding:0 12px;border-color:var(--rule)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.panel{background:var(--panel);border-radius:18px;padding:18px}
+label.sl{display:block;font-size:14px;color:var(--soft);margin:14px 0 4px}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.heard{font-size:22px;font-weight:600;line-height:1.3;min-height:1.3em;margin:6px 0 4px;overflow-wrap:anywhere}
+.heard.ok{color:var(--ok)}.heard.bad{color:var(--bad)}
+.note{font-size:14px;color:var(--soft);margin:4px 0 0}
+.spell{font-size:17px;margin-top:14px;overflow-wrap:anywhere}
+.spell small{display:block;font-size:13px;color:var(--soft)}
+.spell i{font-style:normal;color:var(--acc)}
+</style>
+<section class="band">
+ <div class="wrap tool">
+  <div>
+   <h2>Say something</h2>
+   <textarea id="msg" aria-label="Message">Meet me at the north gate in 10 minutes</textarea>
+   <div class="chips" id="presets"></div>
+   <div class="row">
+    <button class="primary" id="play">Play chirps</button>
+    <button id="stop">Stop</button>
+   </div>
+   <p class="spell" id="spell"></p>
+  </div>
+  <div class="panel">
+   <h2>Hear it back through a crowd</h2>
+   <p class="note" style="margin-top:0">Simulates what the other phone hears: crowd chatter, stray whistles from other devices and, optionally, an echoey room. Then it decodes. Each play has fresh random timing, like a person speaking.</p>
+   <label class="sl" for="snr">Crowd loudness: <b id="snrv"></b></label>
+   <input type="range" id="snr" min="-15" max="15" step="1" value="0">
+   <label class="row" style="font-size:14px;gap:8px;margin:4px 0 12px"><input type="checkbox" id="rev" style="width:20px;height:20px"> Echoey room</label>
+   <div class="row"><button class="primary" id="sim">Decode through noise</button><button id="playsim" disabled>Play what it heard</button></div>
+   <p class="note">Heard:</p>
+   <div class="heard" id="heard">–</div>
+   <p class="note" id="simnote"></p>
+  </div>
+ </div>
+</section>
+
+
+<style>
+.kit{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:12px}
+.ph{display:flex;gap:10px;align-items:center;border:1px solid var(--rule);border-radius:14px;padding:8px 10px}
+.ph button{min-height:40px;width:40px;padding:0;flex:none;border-color:var(--rule)}
+.ph b{display:block;font-size:15px}
+.ph span{display:block;font-size:13px;color:var(--soft);line-height:1.35}
+.ph svg{flex:none;margin-left:auto}
+.ph svg path{stroke:var(--ink);fill:none;stroke-width:2.4;stroke-linecap:round}
+.ph svg path.pulse{stroke-dasharray:2 3}
+.kitgroup{margin-top:18px}
+.kitgroup h3{font-size:17px;margin:0}
+.kitgroup p{margin:2px 0 0;font-size:14px;color:var(--soft);max-width:72ch}
+</style>
+<section class="band" style="padding-top:0">
+ <div class="wrap">
+  <h2>The phoneme kit</h2>
+  <p class="legend">Our names for the parts of the language. Tap to hear each one. In the glyphs, height is pitch (levels A–D, low to high) and width is length.</p>
+  <div id="kit"></div>
+ </div>
+</section>
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+ol.steps{margin:0;padding-left:1.2em}
+ol.steps li{margin-bottom:6px}
+.up input{position:absolute;opacity:0;width:1px;height:1px}
+.up label{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;background:var(--acc);color:#111;font-weight:600;cursor:pointer}
+.up input:focus-visible+label{outline:3px solid var(--ink);outline-offset:2px}
+</style>
+<section class="band" style="background:var(--panel)">
+ <div class="wrap two">
+  <div>
+   <h2>Try it with two phones</h2>
+   <ol class="steps">
+    <li>On phone A, open this page and tap <b>Play chirps</b> with the volume up.</li>
+    <li>On phone B, record it with any voice-memo app from a few steps away. Turn off any "enhance" or noise-reduction setting.</li>
+    <li>On phone B, open this page and upload the recording here.</li>
+   </ol>
+   <p class="note">This page can't use the microphone directly, so for now you record first and then upload.</p>
+  </div>
+  <div>
+   <div class="up"><input type="file" id="file" accept="audio/*,video/*"><label for="file">Upload a recording</label></div>
+   <p class="note" style="margin-top:12px">Decoded:</p>
+   <div class="heard" id="fileout">–</div>
+   <p class="note" id="filenote"></p>
+  </div>
+ </div>
+</section>
+
+<style>
+.tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,2.5vw,32px);margin-top:14px}
+@media(max-width:900px){.tiers{grid-template-columns:minmax(0,1fr)}}
+.tiers h3{font-size:17px;margin:0 0 6px}
+.tiers h3 span{font-weight:400;color:var(--soft);font-size:14px}
+.list{max-height:420px;overflow-y:auto;border-top:1.5px solid var(--ink)}
+.w{display:flex;align-items:center;gap:10px;padding:5px 2px;border-bottom:1px solid var(--rule)}
+.w button{min-height:36px;width:36px;padding:0;border-color:var(--rule);font-size:13px;flex:none}
+.w .t{flex:1;overflow-wrap:anywhere}
+.w svg{flex:none}
+.w svg path{stroke:var(--ink);fill:none;stroke-width:2.4;stroke-linecap:round}
+.w svg path.pulse{stroke-dasharray:2 3}
+.search{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between}
+.search input{font:16px Archivo,sans-serif;min-height:44px;padding:0 14px;border:1.5px solid var(--ink);border-radius:999px;background:var(--bg);color:var(--ink);width:min(100%,320px)}
+.legend{font-size:14px;color:var(--soft);max-width:72ch;margin:0}
+</style>
+<section class="band">
+ <div class="wrap">
+  <div class="search">
+   <div><h2>The phrasebook</h2><p class="legend" id="legend"></p></div>
+   <input id="q" type="search" placeholder="Find a word" aria-label="Find a word">
+  </div>
+  <div class="tiers" id="book"></div>
+ </div>
+</section>
+
+<style>
+.how{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+@media(max-width:760px){.how{grid-template-columns:minmax(0,1fr)}}
+.how p,.how li{max-width:68ch}
+.how p{margin:0 0 10px}
+.how ul{margin:0 0 12px;padding-left:1.2em}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin-bottom:8px}
+th,td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:13px;color:var(--soft);font-weight:600;white-space:normal;vertical-align:bottom}
+.bar{display:inline-block;height:10px;background:var(--acc);border-radius:2px;vertical-align:middle;margin-left:6px}
+</style>
+<section class="band" style="border-top:2px solid var(--ink)">
+ <div class="wrap how">
+  <div>
+   <h2>How version 1.3 works</h2>
+   <p><b>Notes.</b> Each note has a contour (flat, rise, fall, arch or dip), a texture (smooth, warble or pulse), a length, and a plucked shape. A click train can stand in for a whistled note.</p>
+   <p><b>Two ways of listening.</b> Pitch is read from a 10 ms analysis window, which is sharp in pitch but blurs fast rhythms. Texture is read from a separate 2 ms loudness track, which is sharp in time. It measures three things:</p>
+   <ul>
+    <li>How strongly the loudness throbs at 50 Hz (pulse).</li>
+    <li>How much it flickers (clicks and pulse).</li>
+    <li>Whether the energy sits in one pitch or is spread out (whistle vs. clicks).</li>
+   </ul>
+   <p>That's roughly what an ear does at these frequencies, and it makes pulse and clicks hearable to the decoder too.</p>
+   <p><b>Sound rules</b>:</p>
+   <ul>
+    <li>A word starts with a smooth whistle.</li>
+    <li>Only the long last note gets a texture or clicks.</li>
+    <li>Warble goes only on flat notes.</li>
+    <li>The pitch jumps between notes.</li>
+    <li>Any two words differ by at least two steps. A texture difference counts as one step.</li>
+    <li>Click endings are used sparingly, because they're still the hardest to hear.</li>
+   </ul>
+   <p><b>Timing carries meaning,</b> and the decoder searches for the real words and pauses that best explain the sound. A check word flags messages it probably got wrong.</p>
+  </div>
+  <div>
+   <h2>Caveman English, by design</h2>
+   <p>Articles, "to be", most prepositions and tense endings are dropped. Pronouns fold together (I/me/my → <i>me</i>), and synonyms share one word, newspeak-style (bathroom/restroom/toilet → <i>toilet</i>). So "We're going to get some food, want anything?" becomes <i>we go get some food, want something?</i> Anything not in the phrasebook is spelled out.</p>
+   <p><b>How the vocabulary grows.</b> The most common words get the shortest sounds, as in real languages:</p>
+   <div class="scroll"><table><thead><tr><th>Word length</th><th>Room for</th><th>Used now</th><th>About</th></tr></thead><tbody id="growth"></tbody></table></div>
+   <p class="note" id="t4"></p>
+   <h2 style="margin-top:22px">Test results</h2>
+   <div class="scroll"><table id="res"><thead><tr><th>Condition</th><th>Words right</th><th>Whole message right</th></tr></thead><tbody></tbody></table></div>
+   <p class="note">These figures come from a small set of 12 sentences, tested with 24 simulated messages per condition. On a broader test of 600 random words, 97% were heard right at a 0 dB crowd and 91% at –5 dB. Loudness is measured across all frequencies: at 0 dB the crowd is as loud overall as the phone. Most of a crowd's energy sits below the chirp band.</p>
+  </div>
+ </div>
+</section>
+
+<script>__CHIRP_JS__</script>
+<script>__CHIRP3_JS__</script>
+<script>
+{
+Chirp3.init(__V3DATA__);
+const NOISE_B64 = "__NOISE__";
+const RESULTS = __RESULTS__;
+const D = Chirp3.D;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const PRESETS = ["Where are you?", "Meet me at the north gate in 10 minutes", "I'm by the stage, on the left", "Lost my phone. Battery dead", "We're going to get some food, want anything?", "Running late, see you soon", "Hurry, the show is starting!"];
+$("presets").innerHTML = PRESETS.map((p, i) => `<button data-i="${i}">${esc(p)}</button>`).join("");
+let ctx = null, src = null, simAudio = null, enc = null;
+const audio = () => (ctx ||= new (window.AudioContext || window.webkitAudioContext)());
+function play(x) {
+  const c = audio(); stop();
+  const b = c.createBuffer(1, x.length, 48000); b.getChannelData(0).set(Float32Array.from(x));
+  src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start();
+}
+function stop() { try { src && src.stop(); } catch (e) {} src = null; }
+
+function drawSono(x, canvas) {
+  const W = canvas.clientWidth, H = canvas.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+  canvas.width = Math.max(1, W * dpr); canvas.height = Math.max(1, H * dpr);
+  const g = canvas.getContext("2d"), N = 1024, hop = Math.max(96, Math.floor(x.length / (W * dpr)));
+  const nfr = Math.max(1, Math.floor((x.length - N) / hop)), bw = 48000 / N;
+  const kLo = Math.round(1200 / bw), kHi = Math.round(8000 / bw), nk = kHi - kLo;
+  const re = new Float64Array(N), im = new Float64Array(N), win = Float64Array.from({length: N}, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1)));
+  const M = new Float32Array(nfr * nk); let mx = 1e-12;
+  for (let f = 0; f < nfr; f++) {
+    for (let i = 0; i < N; i++) { re[i] = (x[f * hop + i] || 0) * win[i]; im[i] = 0; }
+    Chirp.fft(re, im, false);
+    for (let k = 0; k < nk; k++) { const v = re[k + kLo] ** 2 + im[k + kLo] ** 2; M[f * nk + k] = v; if (v > mx) mx = v; }
+  }
+  const ink = getComputedStyle(document.body).color.match(/\d+/g).map(Number);
+  const img = g.createImageData(canvas.width, canvas.height), d = img.data;
+  for (let px = 0; px < canvas.width; px++) {
+    const f = Math.min(nfr - 1, Math.floor(px / canvas.width * nfr));
+    for (let py = 0; py < canvas.height; py++) {
+      const fr = 1200 * Math.pow(8000 / 1200, 1 - py / canvas.height);
+      const k = Math.min(nk - 1, Math.max(0, Math.round(fr / bw) - kLo));
+      let a = (10 * Math.log10(M[f * nk + k] / mx + 1e-12) + 55) / 55; a = Math.max(0, Math.min(1, a)); a = a * a;
+      const o = (py * canvas.width + px) * 4; d[o] = ink[0]; d[o + 1] = ink[1]; d[o + 2] = ink[2]; d[o + 3] = 255 * a;
+    }
+  }
+  g.putImageData(img, 0, 0);
+}
+function caption() {
+  if (!enc) return;
+  const secs = enc.audio.length / 48000, W = $("caps").clientWidth, ends = [-1e9, -1e9, -1e9];
+  const caps = [{ t: 0.3, w: "start", par: true }].concat(enc.marks.filter((m) => m.first).map((m) => ({ t: m.t, w: m.tok === "<check>" ? "check" : m.tok === "<sp>" ? "·" : m.tok, par: m.tok === "<check>" })));
+  const last = enc.marks[enc.marks.length - 1]; caps.push({ t: last.t + last.d + 0.06, w: "end", par: true });
+  $("caps").innerHTML = caps.filter((c) => W >= 600 || !c.par).map((c) => {
+    const x = c.t / secs * W, wpx = 8 + 7.2 * c.w.length;
+    let row = ends.findIndex((e) => e < x); if (row < 0) row = ends.indexOf(Math.min(...ends));
+    ends[row] = x + wpx;
+    return `<span class="${c.par ? "par" : ""}" style="left:${x.toFixed(1)}px;top:${6 + row * 20}px">${esc(c.w)}</span>`;
+  }).join("");
+}
+function chirpText(toks) {
+  const parts = []; let run = "";
+  for (const t of toks) {
+    if (t.length === 1 && /[a-z0-9]/.test(t)) { run += t; continue; }
+    if (run) { parts.push(`<i>${esc(run)}</i>`); run = ""; }
+    if (t === "<sp>") continue;
+    if (",.?!".includes(t) && t.length === 1 && parts.length) parts[parts.length - 1] += esc(t); else parts.push(esc(t));
+  }
+  if (run) parts.push(`<i>${esc(run)}</i>`);
+  return parts.join(" ");
+}
+function compose() {
+  const text = $("msg").value.trim() || "ok";
+  try { enc = Chirp3.encodeText(text); } catch (e) { $("spell").textContent = "Couldn't encode that: " + e.message; return; }
+  const secs = enc.audio.length / 48000, nWords = enc.toks.filter((t) => !["<sp>", ",", "."].includes(t)).length;
+  $("stats").innerHTML = [[secs.toFixed(1) + " s", "to send"], [enc.nSyl, "syllables"], [nWords, "words & letters"]]
+    .map(([v, l]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+  $("dur").textContent = secs.toFixed(1) + " s";
+  drawSono(enc.audio, $("sono")); caption();
+  const spelled = enc.toks.some((t) => t.length === 1 && /[a-z0-9]/.test(t));
+  $("spell").innerHTML = `<small>Chirped as${spelled ? " (orange is spelled out)" : ""}</small>` + chirpText(enc.toks);
+}
+
+let NOISE = null;
+function noiseBuf() {
+  if (NOISE) return NOISE;
+  const bin = atob(NOISE_B64), n = bin.length >> 1, s = new Float64Array(n);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v > 32767) v -= 65536; s[i] = v / 32768; }
+  const up = new Float64Array(2 * n); for (let i = 0; i < n; i++) { up[2 * i] = s[i]; up[2 * i + 1] = 0.5 * (s[i] + s[Math.min(n - 1, i + 1)]); }
+  let p = 0; for (const v of up) p += v * v; p /= up.length; const k = 1 / Math.sqrt(p);
+  for (let i = 0; i < up.length; i++) up[i] *= k;
+  return (NOISE = up);
+}
+function convolve(x, h) {
+  let M = 1; while (M < x.length + h.length) M <<= 1;
+  const ar = new Float64Array(M), ai = new Float64Array(M), br = new Float64Array(M), bi = new Float64Array(M);
+  ar.set(x); br.set(h); Chirp.fft(ar, ai, false); Chirp.fft(br, bi, false);
+  for (let k = 0; k < M; k++) { const r = ar[k] * br[k] - ai[k] * bi[k], i = ar[k] * bi[k] + ai[k] * br[k]; ar[k] = r; ai[k] = i; }
+  Chirp.fft(ar, ai, true); return ar.subarray(0, x.length);
+}
+function channel(x, snr, rev) {
+  let y = Float64Array.from(x);
+  if (rev) {
+    const rt = 0.6, L = Math.floor(rt * 48000), h = new Float64Array(L); let e = 0;
+    for (let i = 144; i < L; i++) { const u = Math.random() + Math.random() + Math.random() - 1.5; h[i] = u * Math.exp(-6.9 * i / 48000 / rt); e += h[i] * h[i]; }
+    for (let i = 0; i < L; i++) h[i] /= Math.sqrt(e) * 1.26; h[0] = 1;
+    y = convolve(y, h);
+  }
+  let mx = 0; for (const v of y) mx = Math.max(mx, Math.abs(v));
+  let p = 0, c = 0; for (const v of y) if (Math.abs(v) > 0.05 * mx) { p += v * v; c++; } p /= c;
+  const nz = noiseBuf(), off = Math.floor(Math.random() * nz.length), g = Math.sqrt(p / Math.pow(10, snr / 10));
+  for (let i = 0; i < y.length; i++) y[i] += g * nz[(off + i) % nz.length];
+  let m2 = 0; for (const v of y) m2 = Math.max(m2, Math.abs(v));
+  for (let i = 0; i < y.length; i++) y[i] *= 0.8 / m2;
+  return y;
+}
+function showResult(el, noteEl, r, extra) {
+  if (!r.toks.length) { el.className = "heard bad"; el.textContent = "Couldn't make out a message"; noteEl.textContent = extra || ""; return; }
+  el.className = "heard " + (r.ok ? "ok" : "bad");
+  el.innerHTML = chirpText(r.toks);
+  noteEl.textContent = (r.ok ? "Check word matches: decoded with confidence." : "Check word doesn't match: some words are probably wrong.") + (extra || "");
+}
+function sim() {
+  if (!enc) return;
+  simAudio = channel(enc.audio, +$("snr").value, $("rev").checked);
+  const t0 = performance.now(), r = Chirp3.decode(simAudio);
+  showResult($("heard"), $("simnote"), r, ` Took ${((performance.now() - t0) / 1000).toFixed(1)} s.`);
+  $("playsim").disabled = false;
+}
+async function onFile(f) {
+  $("fileout").className = "heard"; $("fileout").textContent = "Listening…"; $("filenote").textContent = "";
+  try {
+    const c = audio(), ab = await f.arrayBuffer();
+    const buf = await new Promise((res, rej) => { const p = c.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); });
+    const off = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, Math.ceil(buf.duration * 48000), 48000);
+    const s = off.createBufferSource(); s.buffer = buf; s.connect(off.destination); s.start();
+    const x = Float64Array.from((await off.startRendering()).getChannelData(0));
+    if (x.length > 48000 * 60) throw new Error("Recording is over 60 s. Trim it around the chirps.");
+    await new Promise((r) => setTimeout(r, 30));
+    showResult($("fileout"), $("filenote"), Chirp3.decode(x), ` Recording ${buf.duration.toFixed(1)} s at ${buf.sampleRate} Hz.`);
+  } catch (e) { $("fileout").className = "heard bad"; $("fileout").textContent = "Couldn't read that file"; $("filenote").textContent = String(e.message || e); }
+}
+
+// phrasebook
+function glyph(w) {
+  const h = 24, y = (lv) => h - 3 - lv * (h - 6) / 3; let x = 1, out = "";
+  for (const [shape, a, b, tex, lg] of w) {
+    const len = lg ? 30 : 16;
+    if (shape === 2) {
+      const ts = Chirp3.clickTimes(a, 0.15); for (const t of ts) { const cx = (x + t / 0.15 * len).toFixed(1); out += `<path d="M${cx} ${h - 4} L${cx} 4"/>`; }
+    } else if (shape === 1) {
+      out += `<path class="${tex === 2 ? "pulse" : ""}" d="M${x} ${y(a)} Q${x + len / 2} ${(2 * y(b) - y(a)).toFixed(1)} ${x + len} ${y(a)}"/>`;
+    } else if (tex === 1) {
+      let d = `M${x} ${y(a)}`; for (let i = 1; i <= 8; i++) { const u = i / 8; d += ` L${(x + u * len).toFixed(1)} ${(y(a) + (i % 2 ? -2.6 : 2.6)).toFixed(1)}`; } out += `<path d="${d}"/>`;
+    } else out += `<path class="${tex === 2 ? "pulse" : ""}" d="M${x} ${y(a)} L${x + len} ${y(b)}"/>`;
+    x += len + 4;
+  }
+  return `<svg width="${x}" height="${h}" aria-hidden="true">${out}</svg>`;
+}
+const KIT = [
+  ["Pitch contours", "The shape a note's pitch traces. Four pitch levels, A to D, from 1.5 to 4.8 kHz.", [
+    ["Flat", "Holds one pitch.", [0, 2, 2, 0, 1]], ["Rise", "Glides up.", [0, 0, 3, 0, 1]], ["Fall", "Glides down.", [0, 3, 0, 0, 1]],
+    ["Arch", "Up, then back down, in one note.", [1, 0, 3, 0, 1]], ["Dip", "Down, then back up, in one note.", [1, 3, 0, 0, 1]]]],
+  ["Textures", "Something laid over a long note's contour.", [
+    ["Smooth", "A clean whistle.", [0, 1, 1, 0, 1]], ["Warble", "Pitch wobbles 15 times a second. Flat notes only.", [0, 1, 1, 1, 1]],
+    ["Pulse", "Loudness switches on and off 50 times a second, with soft edges. Any long whistled note, and now part of the meaning.", [0, 0, 2, 2, 1]]]],
+  ["Click trains", "Bursts of pitchless noise, dry and rattly. One note type: each word has its own rhythm for flavor, but the rhythm doesn't change the meaning. Always a word's long last note.", [
+    ["Steady", "45 ticks a second.", [2, 0, 0, 0, 1]], ["Speeding up", "22 → 80 ticks a second.", [2, 1, 0, 0, 1]], ["Slowing down", "80 → 22 ticks a second.", [2, 2, 0, 0, 1]]]],
+  ["Shape of a note", "", [
+    ["Pluck", "Every note starts sharply and fades, so you can hear where one note ends and the next begins.", [0, 2, 2, 0, 1]],
+    ["Short or long", "75 ms or 150 ms. Only a word's last note can be long.", [0, 2, 2, 0, 0]],
+    ["Pitch jump", "Inside a word, the next note starts on a different pitch. So an arch is one note, while a rise then a fall is two.", [0, 0, 3, 0, 0], [0, 2, 0, 0, 0]]]],
+];
+$("kit").innerHTML = KIT.map(([g, d, items], gi) => `<div class="kitgroup"><h3>${esc(g)}</h3>${d ? `<p>${esc(d)}</p>` : ""}<div class="kit">` +
+  items.map(([n, t, ...ph], ii) => `<div class="ph"><button data-k="${gi}-${ii}" aria-label="Play ${esc(n)}">▶</button><div><b>${esc(n)}</b><span>${esc(t)}</span></div>${glyph(ph)}</div>`).join("") + `</div></div>`).join("");
+$("kit").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-k]"); if (!b) return;
+  const [gi, ii] = b.dataset.k.split("-").map(Number), ph = KIT[gi][2][ii].slice(2);
+  playSyls(ph);
+});
+function playSyls(w) {
+  const parts = [new Float64Array(2000)];
+  w.forEach((s, i) => { if (i) parts.push(new Float64Array(Math.floor(D.GAP_IN * 48000))); parts.push(Chirp3.sylWave(s, s[4] ? D.LONG : D.SHORT)); });
+  parts.push(new Float64Array(2000));
+  const n = parts.reduce((a, p) => a + p.length, 0), x = new Float64Array(n); let o = 0;
+  for (const p of parts) { x.set(p, o); o += p.length; }
+  for (let i = 0; i < n; i++) x[i] *= 0.35;
+  play(x);
+}
+const LABEL = (t) => t === "<sp>" ? "end of spelled word" : t;
+const ENTRIES = Chirp3.TOKS.map((t) => ({ t, w: Chirp3.LEX[t], label: LABEL(t) }));
+const nTex = ENTRIES.filter((e) => e.w.some((s) => s[3])).length, nClk = ENTRIES.filter((e) => e.w.some((s) => s[0] === 2)).length, nArc = ENTRIES.filter((e) => e.w.some((s) => s[0] === 1)).length;
+$("legend").textContent = `${ENTRIES.length} entries: ${ENTRIES.filter((e) => e.w.length === 1).length} one-syllable, ${ENTRIES.filter((e) => e.w.length === 2).length} two-syllable and ${ENTRIES.filter((e) => e.w.length === 3).length} three-syllable. Glyphs: curves are arches or dips, zigzags are warbles, dotted lines are pulses, and ticks are click trains. ${nArc} words use an arch or dip, ${nTex} a warble or pulse, and ${nClk} a click train.`;
+function renderBook() {
+  const q = $("q").value.trim().toLowerCase();
+  $("book").innerHTML = [1, 2, 3].map((k) => {
+    const list = ENTRIES.filter((e) => e.w.length === k && (!q || e.label.includes(q)));
+    return `<div><h3>${k} syllable${k > 1 ? "s" : ""} <span>${list.length}${q ? " matching" : ""}</span></h3><div class="list">` +
+      (list.length ? list.map((e) => `<div class="w"><button data-w="${esc(e.t)}" aria-label="Play ${esc(e.label)}">▶</button><span class="t">${esc(e.label)}</span>${glyph(e.w)}</div>`).join("") : `<p class="muted">No match.</p>`) + `</div></div>`;
+  }).join("");
+}
+function playWord(t) { playSyls(Chirp3.LEX[t]); }
+const counts = [1, 2, 3].map((k) => ENTRIES.filter((e) => e.w.length === k).length);
+$("growth").innerHTML = [["1 syllable", "16", counts[0], "0.1 s"], ["2 syllables", "about 60", counts[1], "0.2 s"], ["3 syllables", "about 370", counts[2] + 32, "0.3 s"], ["4 syllables", "about 2,000", 0, "0.4 s"]]
+  .map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("");
+$("t4").textContent = "The 3-syllable count includes 32 check words. Next up for 4 syllables: " + D.TIER4.slice(0, 10).join(", ") + "…";
+$("res").querySelector("tbody").innerHTML = RESULTS.map((r) => `<tr><td>${esc(r.c)}</td><td>${Math.round(100 * r.w)}%</td><td>${Math.round(100 * r.m)}%<span class="bar" style="width:${Math.round(60 * r.m)}px"></span></td></tr>`).join("");
+
+const snrLabel = () => { const v = +$("snr").value; $("snrv").textContent = (v > 0 ? "+" : "") + v + " dB " + (v >= 5 ? "(quiet)" : v >= -5 ? "(busy)" : "(loud crowd)"); };
+$("snr").addEventListener("input", snrLabel); snrLabel();
+let tmr = null;
+$("msg").addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(compose, 300); $("heard").textContent = "–"; $("heard").className = "heard"; $("simnote").textContent = ""; });
+$("presets").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; $("msg").value = PRESETS[+b.dataset.i]; compose(); });
+$("play").addEventListener("click", () => { if (enc) play(enc.audio); });
+$("stop").addEventListener("click", stop);
+$("sim").addEventListener("click", () => { $("heard").textContent = "Decoding…"; $("heard").className = "heard"; setTimeout(sim, 30); });
+$("playsim").addEventListener("click", () => simAudio && play(simAudio));
+$("file").addEventListener("change", (e) => e.target.files[0] && onFile(e.target.files[0]));
+$("q").addEventListener("input", renderBook);
+$("book").addEventListener("click", (e) => { const b = e.target.closest("button[data-w]"); if (b) playWord(b.dataset.w); });
+let lastW = 0;
+const ro = new ResizeObserver(() => { const w = $("sono").clientWidth; if (enc && w !== lastW) { lastW = w; drawSono(enc.audio, $("sono")); caption(); } }); ro.observe($("sono"));
+compose(); renderBook(); setTimeout(sim, 60);
+}
+</script>
+</body>
+</html>
