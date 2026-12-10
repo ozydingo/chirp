@@ -61,7 +61,7 @@ Suite fingerprint `2a8a9ea48066949d`. Noisy conditions pooled unless noted; "+x"
 | Crowd level where half of phrases get through | −7.0 dB | −4.8 dB |
 | Room (exact) | 62% | 79% ▲ |
 | Slapback (exact) | 74% | 82% |
-| Crowd −10 dB (word error rate) | 34% | 78% ▼ |
+| Crowd −10 dB (word error rate) | 33% | 78% ▼ |
 
 v1.3 hears much better in a reverberant room and somewhat better with a wall echo, and collapses at a −10 dB crowd, where v1.2 still gets two thirds of words right.
 
