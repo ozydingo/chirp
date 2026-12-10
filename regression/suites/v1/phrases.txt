@@ -1,0 +1,199 @@
+# Suite v1 phrasebook. Frozen: changing a phrase makes a new suite version.
+# Lines starting with "## " name a group; every phrase below belongs to it.
+# Written as plain English. The target's own vocabulary condenses it, so condensing is part of what's tested.
+
+## short
+yes
+no
+ok
+help me
+wait
+where?
+here
+come now
+go go go
+me too
+where now?
+i'm here
+not yet
+on my way
+almost there
+be right back
+see you soon
+thanks!
+sorry
+stop
+hurry!
+over here
+look left
+turn around
+call me
+need water
+found you!
+lost
+you ok?
+right now
+
+## meetup
+meet me at the north gate
+meet at the main stage after the show
+let's meet by the food tent
+meet me at the car
+i'm by the stage, on the left
+i'm at the bar near exit b
+we're at the coffee shop
+come to the big tree
+i'm in front of the tent
+meet at the entrance in five minutes
+i'm near the toilets
+wait for me at the gate
+we're behind the stage
+i'm on the bridge
+meet me under the tower
+i'm in the parking lot, row c
+come to the south exit
+i'm at the corner of the field
+we're sitting in the shade
+find me near the flag
+meet back here later
+i'm at the ticket line
+go to the east gate
+i'm next to the fence
+stay at the table, i'm coming
+i'm on the stairs by the door
+meet at the bus station
+i'm outside the building
+come inside, it's raining
+we're at the middle of the crowd
+
+## status
+lost my phone. battery dead
+i'm hungry
+we're getting food
+i'm tired, going home
+my phone is dying
+the show is starting!
+it's too loud here
+i can't hear you
+i can't see you
+the line is long
+i'm stuck in the crowd
+running late, see you soon
+sorry i'm late
+the kids are with me
+we're ready
+i'm cold
+it's so hot
+the bar is closed
+the gate is busy
+i have your keys
+i have the tickets
+we have water
+the music is really good
+this is fun!
+i'm fine
+my battery is low
+no signal here
+the toilets are full
+it's crowded at the front
+we're leaving now
+
+## question
+where are you?
+can you see the big tree?
+where is the car?
+what time is it?
+are you ok?
+want a drink?
+do you have water?
+who is with you?
+where should we meet?
+can you hear me?
+when does the show start?
+how far are you?
+are you coming?
+which gate?
+do you want food?
+is the bar open?
+did you find the kids?
+where's the toilet?
+are you still at the stage?
+should we leave now?
+
+## numbers
+meet me at the north gate in 10 minutes
+meet in 5 minutes
+section 12, row 4
+i'm at gate 3
+we're in row 22
+back in 2 minutes
+it starts at 9
+the bus leaves at 11
+we have 4 tickets
+i need 20 dollars
+table 7
+the show ends at 10 tonight
+meet at 8 tomorrow morning
+call me in 1 hour
+we're 3 people
+my seat is 15
+come back at 6
+stage 2, near the front
+it's 30 minutes away
+half an hour
+
+## help
+help!
+i need help
+call security
+call the police
+i need a medic
+emergency, come now!
+i'm hurt
+she's sick
+we lost the kids
+i lost my wallet
+someone took my bag
+danger, stay away!
+get out now
+there's a fight near the bar
+the baby is crying
+i feel sick, need water
+help me find my dog
+he can't breathe, call a medic
+fire! go to the exit
+i'm lost, come find me
+
+## long
+meet me at the north gate in 10 minutes, then we'll get food together
+i'm by the stage on the left, near the big tree, wearing a red jacket
+lost my phone, battery is dead, meet me at the car after the show
+we're going to get some food, want anything? come to the food tent
+i can't find the kids, they were at the ice cream shop near the south gate
+hurry, the show is starting! we're in section 12, row 4
+wait here, i'll find you. don't move, i'm coming from the east gate
+the bar is too crowded, let's meet at the coffee shop near the parking lot
+my battery is almost dead, if you can't reach me, meet at the car at 11
+sorry i'm late, the bus was slow. i'm at the entrance, where are you?
+i see you. turn around, i'm behind you near the fence
+the music is really loud, i'll wait outside by the big tree until it ends
+we have tickets for tomorrow too, so let's go home early and rest tonight
+it's raining, everyone is going inside the tent, come find us there
+we lost dad near the stage. if you see him, tell him to call me
+
+## spelled
+is zoltan at the ferris wheel?
+meet at the zebra stand
+i'm with priya
+call kevin
+we're at camp unicorn
+the band is radiohead
+meet at stage alpha
+ask for maria
+i'm at the tacos truck
+lot k, near the vip gate
+we're with sam and jo
+look for the purple balloon
+my name is ali
+meet by the carousel
+go to tent b7
