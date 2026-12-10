@@ -38,7 +38,7 @@ def load_suite(name):
 def random_messages(suite, lex, spec):
     """Balanced draw: every lexicon word appears `repeats` times, in seeded random order, k words per message."""
     rng = np.random.default_rng(seed(suite, "random-words"))
-    toks = sorted(lex)
+    toks = sorted(t for t in lex if t != "<sp>")  # <sp> only ends spelled words
     seq = np.concatenate([rng.permutation(toks) for _ in range(spec["repeats"])]).tolist()
     k = spec["words_per_message"]
     return [seq[i:i + k] for i in range(0, len(seq), k)]

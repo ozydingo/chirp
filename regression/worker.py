@@ -31,10 +31,26 @@ def note_kind(s):
     return base + "+pulse" if tex == 2 else base
 
 
+LEVELS = "ABCD"
+
+
+def note_name(s):
+    """A note in docs/language.md terms: contour and pitch levels, then texture and length."""
+    shape, a, b, tex, long_ = s[:5]
+    if shape == 2:
+        return "click train"
+    if shape == 1:
+        name = f"{'arch' if b > a else 'dip'} {LEVELS[a]}-{LEVELS[b]}-{LEVELS[a]}"
+    elif a == b:
+        name = f"flat {LEVELS[a]}"
+    else:
+        name = f"{'rise' if b > a else 'fall'} {LEVELS[a]}-{LEVELS[b]}"
+    return name + {1: " warble", 2: " pulse"}.get(tex, "") + (" long" if long_ else "")
+
+
 def lexicon():
-    """What the parent needs to draw random-word messages, without importing the target itself."""
-    words = [t for t in T.LEX if t != "<sp>"]  # <sp> only ends spelled words; random messages leave it out
-    return {t: {"notes": len(T.LEX[t]), "last": note_kind(T.LEX[t][-1])} for t in words}
+    """Each word's sounds, for the report and for drawing random-word messages, without importing the target there."""
+    return {t: {"notes": len(w), "last": note_kind(w[-1]), "sound": [note_name(s) for s in w]} for t, w in T.LEX.items()}
 
 
 def words(toks):
@@ -50,24 +66,25 @@ def edits(a, b):
     return d[-1]
 
 
-def missed(a, b):
-    """True words not matched in the best alignment (substituted or deleted)."""
+def errors(a, b):
+    """Word errors in the best alignment of true words a and heard words b: (true, heard) for a substitution,
+    (true, None) for a missed word, (None, heard) for an inserted one."""
     n, m = len(a), len(b)
     D = np.zeros((n + 1, m + 1), int); D[:, 0] = range(n + 1); D[0, :] = range(m + 1)
     for i in range(1, n + 1):
         for j in range(1, m + 1):
             D[i, j] = min(D[i - 1, j] + 1, D[i, j - 1] + 1, D[i - 1, j - 1] + (a[i - 1] != b[j - 1]))
     i, j, out = n, m, []
-    while i and j:
-        if D[i, j] == D[i - 1, j - 1] + (a[i - 1] != b[j - 1]):
+    while i or j:
+        if i and j and D[i, j] == D[i - 1, j - 1] + (a[i - 1] != b[j - 1]):
             if a[i - 1] != b[j - 1]:
-                out.append(a[i - 1])
+                out.append((a[i - 1], b[j - 1]))
             i, j = i - 1, j - 1
-        elif D[i, j] == D[i - 1, j] + 1:
-            out.append(a[i - 1]); i -= 1
+        elif i and D[i, j] == D[i - 1, j] + 1:
+            out.append((a[i - 1], None)); i -= 1
         else:
-            j -= 1
-    return out + list(a[:i])
+            out.append((None, b[j - 1])); j -= 1
+    return out[::-1]
 
 
 def run_message(msg):
@@ -87,5 +104,5 @@ def run_message(msg):
         exact = got == want
         out["trials"][c["name"]] = dict(
             edits=edits(want, got), exact=exact, pauses_ok=list(r["toks"]) == list(toks),
-            ok=bool(r["ok"]), missed=missed(want, got) if not exact else [])
+            ok=bool(r["ok"]), errors=errors(want, got) if not exact else [])
     return out

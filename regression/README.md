@@ -51,6 +51,7 @@ SNR is measured inside the phone speaker band (700–7000 Hz), for the message a
 - **Headline:** phrasebook messages exactly right, phrasebook word error rate, random-word error rate (all pooled over the noisy conditions), the crowd level at which half of phrases get through, and mean phrase length.
 - **By condition** and **by group** tables. Group × condition cells are never shown: at 15–30 messages each they're mostly noise.
 - **Text-side columns** (words per message, share spelled out, seconds) come from the vocabulary alone, without decoding. Watch seconds next to accuracy: longer sounds are the easiest accidental win.
+- **Word confusions:** the 15 most common mistakes (word → heard as), with both words' notes and the differing notes marked; the words the decoder falls back on most in noise; and a heard-as matrix for the most misheard words, or for the words you pick with `--words where,here,come,go`. `--html <path>` also writes the matrix as a heat map. Counts come from aligning decoded words with true words, so this works on any version.
 - **Comparison mode** shows head's value and the change from base. ▲ (better) or ▼ (worse) marks a change unlikely to be noise, from a paired permutation test: p < 0.05 on the headline, p < 0.01 in the larger tables, which have many cells. Unmarked changes are within noise.
 
 Pitfalls:
@@ -84,4 +85,4 @@ It never blocks a merge: it isn't a required check. It shows a red X only if the
 - Simplification of phrases: not part of the system yet.
 - Real phone-to-phone recordings.
 - The JavaScript decoder: `tests/parity.js` already ties it to the Python reference.
-- Note-level confusion: `research/confusion3.py` measures it with true note timing, and depends on the current decoder's internals.
+- A note-level confusion matrix: inferring notes from chosen words would mostly map the lexicon's layout. `research/confusion3.py` measures note confusion with true note timing, using the current decoder's internals. The word confusion table marks which notes differ in each confused pair instead.

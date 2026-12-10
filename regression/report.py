@@ -144,7 +144,109 @@ class Paired:
         return f"{pct(sb)} ({100 * (sb - sa):+.1f}{mark})"
 
 
-def report(runs, md, phrases_only):
+class Confusion:
+    """Word confusions over the noisy conditions, from aligning heard words against true words."""
+
+    def __init__(self, run):
+        self.run = run
+        self.seen, self.pairs = {}, {}  # seen: true word -> occurrences; pairs: (true, heard or None) -> count
+        for m in run.msgs:
+            want = [t for t in m["toks"] if t not in (",", ".")]
+            for c in run.noisy:
+                for t in want:
+                    self.seen[t] = self.seen.get(t, 0) + 1
+                for t, h in m["trials"][c]["errors"]:
+                    if t is not None:
+                        self.pairs[(t, h)] = self.pairs.get((t, h), 0) + 1
+
+    def wrong(self, t):
+        return sum(n for (a, _), n in self.pairs.items() if a == t)
+
+    def sound(self, t, other=None, md=False):
+        """A word's notes, with the notes that differ from `other` (same length) marked."""
+        if t is None:
+            return ""
+        ns = self.run.lex.get(t, {}).get("sound", ["?"])
+        os_ = self.run.lex.get(other, {}).get("sound") if other else None
+        if os_ and len(os_) == len(ns):
+            ns = [(f"**{n}**" if md else f"[{n}]") if n != o else n for n, o in zip(ns, os_)]
+        return " · ".join(ns)
+
+    def top_pairs(self, k):
+        return sorted(((n, t, h) for (t, h), n in self.pairs.items()), key=lambda x: (-x[0], x[1], str(x[2])))[:k]
+
+    def top_words(self, k):
+        return sorted(self.seen, key=lambda t: (-self.wrong(t), t))[:k]
+
+    def matrix(self, rows):
+        """Columns: the row words, then what they were most often heard as, then other words and missed."""
+        cols = list(rows)
+        extra = {}
+        for (t, h), n in self.pairs.items():
+            if t in rows and h is not None and h not in cols:
+                extra[h] = extra.get(h, 0) + n
+        cols += sorted(extra, key=lambda h: -extra[h])[:max(0, 14 - len(cols))]
+        grid = []
+        for t in rows:
+            n = self.seen.get(t, 0)
+            row = [(n - self.wrong(t)) if c == t else self.pairs.get((t, c), 0) for c in cols]
+            other = sum(v for (a, h), v in self.pairs.items() if a == t and h is not None and h not in cols)
+            grid.append((t, n, row + [other, self.pairs.get((t, None), 0)]))
+        return cols + ["other", "missed"], grid
+
+
+def confusion_section(run, base, md, words, top):
+    C = Confusion(run)
+    Cb = Confusion(base) if base else None
+    out = ["### Word confusions" if md else "Word confusions (noisy conditions pooled, all messages)", ""]
+    rows = []
+    for n, t, h in C.top_pairs(15):
+        row = [t, h or "(missed)", str(n), pct(n / C.seen[t], 1)]
+        if Cb:
+            row.append(str(Cb.pairs.get((t, h), 0)))
+        row += [C.sound(t, h, md), C.sound(h, t, md)]
+        rows.append(row)
+    out += [table(rows, ["word", "heard as", "times", "of its uses"] + (["base times"] if Cb else []) + ["word's notes", "heard word's notes"], md), ""]
+    out += ["Notes that differ between the two words are " + ("in bold." if md else "in [brackets]."), ""]
+    sinks = {}
+    for m in run.msgs:
+        for c in run.noisy:
+            for t, h in m["trials"][c]["errors"]:
+                if h is not None:
+                    sinks[h] = sinks.get(h, 0) + 1
+    top_s = sorted(sinks.items(), key=lambda x: -x[1])[:6]
+    out += ["Heard by mistake most often (in place of another word, or inserted): " +
+            ", ".join(f"{h} {n} ({C.sound(h)})" for h, n in top_s) + ".", ""]
+    sel = words or C.top_words(top)
+    cols, grid = C.matrix(sel)
+    rows = [[t, str(n)] + [(pct(v / n) if n and v else "·") for v in vals] for t, n, vals in grid]
+    out += ["Heard as (share of each word's uses)" + ("" if words else f": the {len(sel)} most misheard words"), "",
+            table(rows, ["word", "uses"] + cols, md), ""]
+    if not words:
+        out += ["Pick the words with --words, e.g. --words where,here,come,go.", ""]
+    return out, (cols, grid)
+
+
+def heatmap(path, run, cols, grid):
+    """A self-contained HTML heat map of the same matrix."""
+    import html
+    cells = []
+    for t, n, vals in grid:
+        tds = "".join(
+            f'<td style="background:rgba({"40,120,60" if c == t else "200,60,40"},{(v / n if n else 0) ** 0.5:.2f})" '
+            f'title="{html.escape(t)} heard as {html.escape(c)}: {v}/{n}">{round(100 * v / n) if n and v else ""}</td>'
+            for c, v in zip(cols, vals))
+        cells.append(f'<tr><th title="{html.escape(" · ".join(run.lex.get(t, {}).get("sound", [])))}">{html.escape(t)}</th>{tds}</tr>')
+    head = "".join(f'<th title="{html.escape(" · ".join(run.lex.get(c, {}).get("sound", [])))}"><div>{html.escape(c)}</div></th>' for c in cols)
+    open(path, "w").write(f"""<!DOCTYPE html><meta charset="utf-8"><title>Word confusions: {html.escape(run.label)}</title>
+<style>body{{font:13px system-ui;margin:24px}}table{{border-collapse:collapse}}td,th{{border:1px solid #ddd;padding:3px 6px;text-align:center}}
+thead th div{{writing-mode:vertical-rl;transform:rotate(180deg)}}tbody th{{text-align:right}}</style>
+<h1>Word confusions: {html.escape(run.label)}</h1><p>Share of each word's uses (rows) heard as each word (columns), noisy conditions pooled.
+Green is heard right. Hover a word for its notes.</p>
+<table><thead><tr><th></th>{head}</tr></thead><tbody>{"".join(cells)}</tbody></table>""")
+
+
+def report(runs, md, phrases_only, words=None, top=10, html_path=None):
     r = runs[-1]
     paired = len(runs) == 2
     if paired:
@@ -226,6 +328,8 @@ def report(runs, md, phrases_only):
             "WER on phrases counts each version's own tokens, so it shifts when condensing changes; random-word WER doesn't.", ""]
 
     # random-word diagnostics
+    if md:
+        out += ["<details><summary>Diagnostics: errors by sound, word confusions</summary>", ""]
     if len(R):
         out += ["Random words: word errors by sound (noisy conditions pooled)" if not md else "### Random words: word errors by sound", ""]
         for title_, keyf in (("notes in word", lambda t: str(r.lex[t]["notes"])), ("last note", lambda t: r.lex[t]["last"])):
@@ -236,12 +340,17 @@ def report(runs, md, phrases_only):
                     for t in m["toks"]:
                         if t in r.lex:
                             tot[keyf(t)] = tot.get(keyf(t), 0) + 1
-                    for t in m["trials"][c]["missed"]:
+                    for t in (e[0] for e in m["trials"][c]["errors"] if e[0]):
                         if t in r.lex:
                             err[keyf(t)] = err.get(keyf(t), 0) + 1
             rows = [[k, str(tot[k] // len(r.noisy)), pct(err.get(k, 0) / tot[k], 1)] for k in sorted(tot)]
             out += [table(rows, [title_, "words", "misheard"], md), ""]
         out += ["A diagnostic: notes, tiers and lexicon neighbors are confounded, so read these as hints, not causes.", ""]
+
+    conf, (cols, grid) = confusion_section(r, runs[0] if paired else None, md, words, top)
+    out += conf + (["</details>"] if md else [])
+    if html_path:
+        heatmap(html_path, r, cols, grid)
     return "\n".join(out)
 
 
@@ -250,10 +359,14 @@ def main():
     ap.add_argument("results", nargs="+")
     ap.add_argument("--markdown", action="store_true")
     ap.add_argument("--phrases-only", action="store_true", help="leave out the random-word messages")
+    ap.add_argument("--words", help="comma-separated words for the confusion matrix (default: the most misheard)")
+    ap.add_argument("--top", type=int, default=10, help="how many of the most misheard words to show (default 10)")
+    ap.add_argument("--html", help="also write the confusion matrix as an HTML heat map to this path")
     a = ap.parse_args()
     if len(a.results) > 2:
         sys.exit("give one results file, or two to compare")
-    print(report([Run(p) for p in a.results], a.markdown, a.phrases_only))
+    words = [w.strip() for w in a.words.split(",")] if a.words else None
+    print(report([Run(p) for p in a.results], a.markdown, a.phrases_only, words, a.top, a.html))
 
 
 if __name__ == "__main__":
