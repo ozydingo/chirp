@@ -7,7 +7,7 @@
   python3 regression/run.py v1 --quick                  # a quarter of the messages; not comparable to full runs
 Then: python3 regression/report.py <results.json> [<other results.json>]
 """
-import argparse, glob, hashlib, json, multiprocessing as mp, os, re, subprocess, sys, tarfile, io, time
+import argparse, glob, hashlib, io, json, multiprocessing as mp, os, re, subprocess, sys, tarfile, tempfile, time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -23,7 +23,10 @@ def checkout_ref(ref):
     tree = git("rev-parse", f"{ref}:research").decode().strip()
     d = os.path.join(HERE, ".cache", tree)
     if not os.path.isdir(os.path.join(d, "research")):
-        tarfile.open(fileobj=io.BytesIO(git("archive", ref, "research"))).extractall(d)
+        tmp = tempfile.mkdtemp(dir=os.path.join(HERE, ".cache") if os.path.isdir(os.path.join(HERE, ".cache")) else None)
+        tarfile.open(fileobj=io.BytesIO(git("archive", ref, "research"))).extractall(tmp, filter="data")
+        os.makedirs(os.path.dirname(d), exist_ok=True)
+        os.rename(tmp, d)  # atomic: an interrupted extraction never looks complete
     return os.path.join(d, "research"), git("rev-parse", ref).decode().strip()
 
 
@@ -36,10 +39,10 @@ def find_module(d):
     return mods[0]
 
 
-def digest(paths):
+def digest(paths, base=ROOT):
     h = hashlib.sha256()
-    for p in sorted(paths):
-        h.update(os.path.relpath(p, ROOT).encode()); h.update(open(p, "rb").read())
+    for p in sorted(paths, key=lambda p: os.path.relpath(p, base)):
+        h.update(os.path.relpath(p, base).encode()); h.update(open(p, "rb").read())
     return h.hexdigest()[:16]
 
 
@@ -55,8 +58,8 @@ def load_suite(name):
             group = line[3:].strip()
         elif line and not line.startswith("#"):
             phrases.append((group, line))
-    # the suite's identity: its files plus the channel and scoring code
-    files = glob.glob(os.path.join(d, "*")) + [os.path.join(HERE, f) for f in ("channel.py", "worker.py")]
+    # the suite's identity: its files, the code that draws messages, plays the channel and scores, and the pinned libraries
+    files = glob.glob(os.path.join(d, "*")) + [os.path.join(HERE, f) for f in ("channel.py", "worker.py", "run.py", "requirements.txt")]
     return spec, phrases, digest(files)
 
 
@@ -125,7 +128,7 @@ def main():
     out = dict(
         suite=a.suite, suite_fingerprint=suite_fp, quick=a.quick, label=label, module=module,
         target=dict(dir=os.path.relpath(target, ROOT), commit=sha, uncommitted_changes=dirty,
-                    fingerprint=digest(glob.glob(os.path.join(target, "*.py")) + glob.glob(os.path.join(target, "*.json")))),
+                    fingerprint=digest(glob.glob(os.path.join(target, "*.py")) + glob.glob(os.path.join(target, "*.json")), target)),
         conditions=conds, headline_excludes=spec["headline_excludes"], snr50_conditions=spec["snr50_conditions"],
         lexicon=lex, messages=results, seconds=round(time.time() - t0),
     )

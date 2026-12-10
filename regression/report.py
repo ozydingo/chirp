@@ -5,7 +5,8 @@
   python3 regression/report.py base.json head.json [--markdown]
 
 Intervals are 95%, from a bootstrap that resamples messages (all conditions of a message move together).
-In a comparison both runs heard the same noise per message, so differences are paired.
+In a comparison both runs heard the same noise per message, so differences are paired; the ▲/▼ markers come from a
+permutation test that swaps base and head within messages.
 """
 import argparse, json, sys
 import numpy as np
@@ -37,7 +38,7 @@ class Run:
         """Numerator and denominator per message, summed over conditions."""
         num, den = [], []
         for m in self.msgs:
-            n = len([t for t in m["toks"] if t not in (",", ".", "<sp>")])
+            n = len([t for t in m["toks"] if t not in (",", ".")])
             ts = [m["trials"][c] for c in conds]
             if what == "acc":
                 num.append(sum(t["exact"] for t in ts)); den.append(len(ts))
@@ -73,7 +74,13 @@ def snr50(run, idx):
     def nll(p):
         q = np.clip(1 / (1 + np.exp(-(x - p[0]) / max(p[1], 0.3))), 1e-6, 1 - 1e-6)
         return -(k * np.log(q) + (n - k) * np.log(1 - q)).sum()
-    return float(minimize(nll, [0.0, 3.0], method="Nelder-Mead").x[0])
+    acc = k / max(n, 1)
+    if acc.min() > 0.5:
+        return f"below {x.min():+.0f} dB"
+    if acc.max() < 0.5:
+        return f"above {x.max():+.0f} dB"
+    res = minimize(nll, [float(np.median(x)), 3.0], method="Nelder-Mead")
+    return float(np.clip(res.x[0], x.min(), x.max()))
 
 
 def table(rows, header, md):
@@ -93,10 +100,11 @@ def pct(v, d=0):
 
 class Single:
     def __init__(self, run):
+        self.dropped = 0
         self.r = run
         self.rng = np.random.default_rng(0)
 
-    def cell(self, what, idx, conds, ci=False):
+    def cell(self, what, idx, conds, ci=False, better=+1, alpha=None):
         num, den = self.r.per_msg(what, conds)
         W = weights(len(idx), self.rng) if ci else None
         s, iv = ratio(num[idx], den[idx], W)
@@ -116,16 +124,23 @@ class Paired:
         self.a, self.r = a, b
         self.rng = np.random.default_rng(0)
 
-    def cell(self, what, idx, conds, ci=True, better=+1):
+    def cell(self, what, idx, conds, ci=True, better=+1, alpha=0.05):
+        """Marker from a sign-flip permutation test: swap base and head within random messages. Exact for sparse
+        changes (4 of 4 messages improving gives p = 0.125, not a mark), which a bootstrap is not."""
         na, da = self.a.per_msg(what, conds)
         nb, db = self.r.per_msg(what, conds)
-        W = weights(len(idx), self.rng)
-        sa, sb = ratio(na[idx], da[idx])[0], ratio(nb[idx], db[idx])[0]
-        bs = (W @ nb[idx]) / np.maximum(W @ db[idx], 1e-9) - (W @ na[idx]) / np.maximum(W @ da[idx], 1e-9)
-        lo, hi = np.percentile(bs, [2.5, 97.5])
+        na, da, nb, db = na[idx], da[idx], nb[idx], db[idx]
+        sa, sb = ratio(na, da)[0], ratio(nb, db)[0]
+        diff = (na != nb) | (da != db)
         mark = ""
-        if lo > 0 or hi < 0:
-            mark = " ▲" if (sb - sa) * better > 0 else " ▼"
+        if diff.any():
+            F = self.rng.random((B, len(idx))) < 0.5
+            pa = np.where(F, nb, na) @ np.ones(len(idx)), np.where(F, db, da) @ np.ones(len(idx))
+            pb = np.where(F, na, nb) @ np.ones(len(idx)), np.where(F, da, db) @ np.ones(len(idx))
+            perm = pb[0] / np.maximum(pb[1], 1e-9) - pa[0] / np.maximum(pa[1], 1e-9)
+            p = (1 + np.sum(np.abs(perm) >= abs(sb - sa) - 1e-12)) / (B + 1)
+            if p < alpha:
+                mark = " ▲" if (sb - sa) * better > 0 else " ▼"
         return f"{pct(sb)} ({100 * (sb - sa):+.1f}{mark})"
 
 
@@ -143,7 +158,7 @@ def report(runs, md, phrases_only):
             x.msgs = [x.msgs[i] for i in keep]; x.keys = [x.keys[i] for i in keep]
             x.groups = [g for g in x.groups if g != RANDOM]
     S = Paired(runs[0], r) if paired else Single(r)
-    if paired and S.dropped:
+    if S.dropped:
         out_note = f"{S.dropped} messages are in only one run (the lexicon size changed) and are left out."
     else:
         out_note = None
@@ -156,8 +171,9 @@ def report(runs, md, phrases_only):
                f"{' + uncommitted changes' if t['uncommitted_changes'] else ''}; suite fingerprint {r.d['suite_fingerprint']}")
     out.append("")
     if paired:
-        out.append("Cells show head's value and the change from base. ▲/▼ marks a change whose 95% paired interval excludes zero "
-                   "(▲ better). Unmarked changes are within noise.")
+        out.append("Cells show head's value and the change from base, in points. ▲ (better) or ▼ (worse) marks a change unlikely "
+                   "to be noise: a paired permutation test at p < 0.05 for the headline, and p < 0.01 in the larger tables below. "
+                   "Unmarked changes are within noise.")
     if out_note:
         out.append(out_note)
     out.append("Scores are a measuring stick, not the goal: they mix vocabulary quality with how well this decoder suits it.")
@@ -165,38 +181,44 @@ def report(runs, md, phrases_only):
 
     # headline
     rows = [["Phrasebook messages exactly right (noisy conditions)", S.cell("acc", P, r.noisy, True)],
-            ["Phrasebook word error rate (noisy conditions)", S.cell("wer", P, r.noisy, True, better=-1) if paired else S.cell("wer", P, r.noisy, True)]]
+            ["Phrasebook word error rate (noisy conditions)", S.cell("wer", P, r.noisy, True, better=-1)]]
     if len(R):
-        rows.append(["Random-word error rate (noisy conditions)", S.cell("wer", R, r.noisy, True, better=-1) if paired else S.cell("wer", R, r.noisy, True)])
+        rows.append(["Random-word error rate (noisy conditions)", S.cell("wer", R, r.noisy, True, better=-1)])
     s50 = snr50(r, P)
-    rows.append(["Crowd level where half of phrases get through (lower is better)",
-                 f"{s50:+.1f} dB" + (f" ({s50 - snr50(runs[0], P):+.1f})" if paired else "")])
+    fmt = lambda v: v if isinstance(v, str) else f"{v:+.1f} dB"
+    base50 = snr50(runs[0], P) if paired else None
+    rows.append(["Crowd level where half of phrases get through (lower is better)", fmt(s50) +
+                 (f" (base {fmt(base50)})" if paired else "")])
     sec = np.mean([r.msgs[i]["seconds"] for i in P])
     rows.append(["Mean phrase length (seconds of audio)", f"{sec:.2f}" + (f" ({sec - np.mean([runs[0].msgs[i]['seconds'] for i in P]):+.2f})" if paired else "")])
     out += ["Headline" if not md else "### Headline", "", table(rows, ["", "value"], md), ""]
 
     # by condition
     rows = []
+    def fa_count(x, c):
+        ts = [m["trials"][c] for m in x.msgs]
+        return f"{sum(t['ok'] and not t['exact'] for t in ts)}/{sum(not t['exact'] for t in ts)}"
+
     for c in r.conds:
-        fa = sum(1 for i in P if r.msgs[i]["trials"][c]["ok"] and not r.msgs[i]["trials"][c]["exact"])
-        wrong = sum(1 for i in P if not r.msgs[i]["trials"][c]["exact"])
-        row = [c, S.cell("acc", P, [c]), S.cell("wer", P, [c], better=-1) if paired else S.cell("wer", P, [c])]
+        row = [c, S.cell("acc", P, [c], alpha=0.01), S.cell("wer", P, [c], better=-1, alpha=0.01)]
         if len(R):
-            row.append(S.cell("wer", R, [c], better=-1) if paired else S.cell("wer", R, [c]))
-        row += [S.cell("check", P, [c]) if not paired else S.cell("check", P, [c]), f"{fa}/{wrong}"]
+            row.append(S.cell("wer", R, [c], better=-1, alpha=0.01))
+        row += [S.cell("pause", P, [c], better=-1, alpha=0.01), S.cell("check", P, [c], alpha=0.01),
+                (f"{fa_count(runs[0], c)} → " if paired else "") + fa_count(r, c)]
         rows.append(row)
-    hdr = ["condition", "phrases exact", "phrase WER"] + (["random-word WER"] if len(R) else []) + ["check passed", "false accepts"]
+    hdr = ["condition", "phrases exact", "phrase WER"] + (["random-word WER"] if len(R) else []) + ["pause errors", "check passed", "false accepts"]
     out += ["By condition" if not md else "### By condition", "", table(rows, hdr, md), "",
-            "False accepts: check word passed but text wrong, out of wrong decodes. Chance is about 1 in 128.", ""]
+            "pause errors: a comma or stop wrong, among messages whose words were right.",
+            "false accepts: check word passed but words wrong, out of wrong decodes, all messages. v1.3's 7-bit check passes a wrong decode by chance about 1 in 128.", ""]
 
     # by group, pooled over noisy conditions
     rows = []
     for g in r.groups:
         idx = r.sel(group=g)
         ms = [r.msgs[i] for i in idx]
-        ntok = np.mean([len([t for t in m["toks"] if t not in (",", ".", "<sp>")]) for m in ms])
-        letters = sum(m["letters"] for m in ms) / max(1, sum(len([t for t in m["toks"] if t not in (",", ".", "<sp>")]) for m in ms))
-        rows.append([g, str(len(idx)), S.cell("acc", idx, r.noisy), S.cell("wer", idx, r.noisy, better=-1) if paired else S.cell("wer", idx, r.noisy),
+        ntok = np.mean([len([t for t in m["toks"] if t not in (",", ".")]) for m in ms])
+        letters = sum(m["letters"] for m in ms) / max(1, sum(len([t for t in m["toks"] if t not in (",", ".")]) for m in ms))
+        rows.append([g, str(len(idx)), S.cell("acc", idx, r.noisy, alpha=0.01), S.cell("wer", idx, r.noisy, better=-1, alpha=0.01),
                      f"{ntok:.1f}", pct(letters), f"{np.mean([m['seconds'] for m in ms]):.2f}"])
     out += ["By group (noisy conditions pooled)" if not md else "### By group (noisy conditions pooled)", "",
             table(rows, ["group", "messages", "exact", "WER", "words/msg", "spelled", "seconds"], md), "",

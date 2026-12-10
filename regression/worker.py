@@ -9,15 +9,15 @@ import numpy as np
 
 T = None  # the target module
 CONDS = None
-PAUSES = {",", ".", "<sp>"}  # pause tokens: scored separately from words
+PAUSES = {",", "."}  # comma and stop come from pause length: scored separately from words
 
 
 def init(target_dir, module, conds):
     global T, CONDS
+    import channel  # noqa: F401  before the target goes on the path, so a target file can't shadow it
     sys.path.insert(0, target_dir)
     T = importlib.import_module(module)
     CONDS = conds
-    import channel  # noqa: F401  (regression/ is on the path too; imported here so its name can't be shadowed later)
 
 
 def seed(*parts):
@@ -37,12 +37,8 @@ def note_kind(s):
 
 def lexicon():
     """What the parent needs to draw random-word messages, without importing the target itself."""
-    words = [t for t in T.LEX if t not in PAUSES]
+    words = [t for t in T.LEX if t != "<sp>"]  # <sp> only ends spelled words; random messages leave it out
     return {t: {"notes": len(T.LEX[t]), "last": note_kind(T.LEX[t][-1])} for t in words}
-
-
-def nosp(toks):
-    return [t for t in toks if t != "<sp>"]
 
 
 def words(toks):
@@ -93,6 +89,6 @@ def run_message(msg):
         got = words(r["toks"])
         exact = got == want
         out["trials"][c["name"]] = dict(
-            edits=edits(want, got), exact=exact, pauses_ok=nosp(r["toks"]) == nosp(toks),
+            edits=edits(want, got), exact=exact, pauses_ok=list(r["toks"]) == list(toks),
             ok=bool(r["ok"]), missed=missed(want, got) if not exact else [])
     return out

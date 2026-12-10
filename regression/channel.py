@@ -3,7 +3,8 @@
 Started as a copy of research/noise.py (v1.3), with three changes for fair comparison across versions:
 - Noise is set against a fixed playback level (REF_P), not the message's own loudness. Phones play at a
   fixed level, and measuring the message let some note mixes face a quieter crowd than others.
-- Each phrase gets one noise bank, generated at a fixed length from its own seed and cropped. Two versions
+- SNR is measured inside the phone speaker band (700-7000 Hz) for every noise, so crowd and music levels compare.
+- Each message gets one noise bank, built from 16 s chunks seeded from the message and cropped. Two versions
   saying the same phrase hear the same crowd, so their scores can be compared pair by pair.
 - Every random choice (drift, echo, room, each noise) comes from its own stream, so a change in message
   length can't shift any other draw.
@@ -13,7 +14,7 @@ from scipy import signal
 
 FS = 48000
 PEAK = 0.5  # playback peak level: every target's audio is scaled to this before the channel
-REF_P = 0.0344  # median in-band power of v1.3 phrasebook messages at PEAK after the speaker; 0 dB SNR = noise at this power
+REF_P = 0.0344  # median power of v1.3 phrasebook messages at PEAK after the speaker band; 0 dB SNR = in-band noise at this power
 BUCKET = 16.0  # seconds of noise per bank; messages longer than this use a multiple of it
 
 
@@ -137,21 +138,31 @@ def drift(x, ppm):
     return signal.resample(x, int(len(x) * (1 + ppm * 1e-6)))
 
 
+def chunked(make, seed, name, L):
+    """Noise built from BUCKET-long chunks, each from its own seed, so a longer message only adds chunks."""
+    C = int(BUCKET * FS)
+    parts = [make(C, np.random.default_rng([seed, i, sum(map(ord, name))])) for i in range(-(-L // C))]
+    return np.concatenate(parts)[:L]
+
+
+def inband(x):
+    """Scale to unit power inside the phone speaker band, where REF_P is measured, so every noise's SNR means the same."""
+    return x / np.sqrt(np.mean(band(x, 700, 7000) ** 2))
+
+
 class Bank:
-    """Everything random about one phrase's channel, drawn once from its seed and shared by every condition."""
+    """Everything random about one message's channel, drawn once from its seed and shared by every condition."""
 
     def __init__(self, seed, n):
-        ss = np.random.SeedSequence(seed)
-        r = {k: np.random.default_rng(s) for k, s in zip(("drift", "room", "slap", "crowd", "whistle", "music"), ss.spawn(6))}
-        L = int(BUCKET * FS) * max(1, int(np.ceil(n * 1.01 / (BUCKET * FS))))  # 1% headroom for drift
+        r = {k: np.random.default_rng(s) for k, s in zip(("drift", "room", "slap"), np.random.SeedSequence(seed).spawn(3))}
+        C = int(BUCKET * FS)
+        self.L = C * -(-int(n * 1.01) // C)  # whole chunks; 1% headroom for drift
         self.ppm = r["drift"].uniform(-300, 300)
         self.room_seed = int(r["room"].integers(2 ** 63))
         self.slap = (r["slap"].uniform(0.08, 0.25), r["slap"].uniform(-8, -2))
-        self.crowd = babble(L, r["crowd"])
-        self.crowd = self.crowd + 0.6 * whistles(L, r["whistle"])
-        self.crowd /= np.std(self.crowd)
-        self.music = music(L, r["music"])
-        self.L = L
+        crowd = lambda m, g: (lambda b, w: (b + 0.6 * w) / np.std(b + 0.6 * w))(babble(m, g), whistles(m, g))
+        self.crowd = inband(chunked(crowd, seed % 2 ** 63, "crowd", self.L))
+        self.music = inband(chunked(music, seed % 2 ** 63, "music", self.L))
 
 
 def apply(x, cond, bank):
