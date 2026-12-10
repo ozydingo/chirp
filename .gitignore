@@ -5,3 +5,5 @@ tests/vectors/
 *.wav
 research/confusion_*dB.json
 .DS_Store
+regression/.cache/
+regression/results/

@@ -46,3 +46,23 @@ Words containing clicks: 23% misheard in v1.2, 15% in v1.3. `docs/confusion-v1.2
 ## Listening samples
 - `audio/Warble_demo.mp3`: warble rates 8–45 Hz, trill, clicks, and a sample phrase.
 - `audio/Warble_rates.mp3`: warble at 12/15/20/30 Hz on 75, 150 and 220 ms notes; deep warble; pulse at 12–50 Hz.
+
+## Regression suite v1 (AND-27)
+
+From here on, versions are measured with `regression/` (see its README). Its SNRs are measured in the speaker band and its channel differs from `research/noise.py`, so these numbers don't continue the tables above. The scores are a measuring stick: they mix vocabulary quality with how well this decoder suits it.
+
+Suite fingerprint `2a8a9ea48066949d`. Noisy conditions pooled unless noted; "+x" is v1.3 minus v1.2, ▲/▼ where a paired permutation test says the change is unlikely to be noise.
+
+| | v1.2 | v1.3 |
+|---|---|---|
+| Phrasebook messages exactly right | 64% | 64% |
+| Phrasebook word error rate | 14% | 24% ▼ |
+| Random-word error rate | 17% | 23% ▼ |
+| Crowd level where half of phrases get through | −7.0 dB | −4.8 dB |
+| Room (exact) | 62% | 79% ▲ |
+| Slapback (exact) | 74% | 82% |
+| Crowd −10 dB (word error rate) | 33% | 78% ▼ |
+
+v1.3 hears much better in a reverberant room and somewhat better with a wall echo, and collapses at a −10 dB crowd, where v1.2 still gets two thirds of words right.
+
+**How big is "noise"?** Rebuilding v1.3's lexicon with a different tie-break seed (`V3_LEXSEED=12`, an equally principled reshuffle of which word gets which sound) moved phrasebook exact-match by −3.8 points (not significant), phrasebook WER by +3.4 (significant), and room by −11.7 (significant). Random-word WER moved +1.0 (not significant). So which sounds the frequent words get matters for the phrasebook numbers, and random-word WER is the steadier measure of the lexicon as a whole.

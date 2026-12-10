@@ -207,7 +207,7 @@ def word_dist(u, v):
 
 
 def build_lexicon(dmin=2.0, maxlen=3):
-    rng = np.random.default_rng(11)
+    rng = np.random.default_rng(int(os.environ.get("V3_LEXSEED", 11)))  # other seeds give equally principled reshuffles
     cands = candidates(maxlen)
     tie = rng.random(len(cands))
     cands = [w for _, w in sorted(zip(tie, cands), key=lambda p: (len(p[1]), p[0]))]

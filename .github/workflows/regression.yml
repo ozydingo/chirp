@@ -1,0 +1,109 @@
+# Runs regression suite v1 and reports the results. Never blocks a merge: it isn't a required check,
+# and it fails only if the harness itself crashes. See regression/README.md.
+name: Regression
+on:
+  pull_request:
+    paths: [research/**, regression/**, .github/workflows/regression.yml, "!**/*.md"]
+  push:
+    branches: [main]
+    paths: [research/**, regression/**, .github/workflows/regression.yml, "!**/*.md"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: regression-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}  # let every push to main finish and seed the cache
+env:
+  SUITE: v1
+# Results are cached by (environment, suite fingerprint, research/ tree). Both jobs cache the same path,
+# result.json, because a cache only restores under the path it was saved with.
+jobs:
+  head:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13.1", cache: pip, cache-dependency-path: regression/requirements.txt }
+      - run: pip install -r regression/requirements.txt
+      - name: Cache key
+        id: key
+        run: echo "key=regression-ubuntu-24.04-py3.13.1-$(python3 regression/run.py "$SUITE" --fingerprint)-$(git rev-parse HEAD:research)" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache/restore@v4
+        with: { path: result.json, key: "${{ steps.key.outputs.key }}" }
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: python3 regression/run.py "$SUITE" -o result.json
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: result.json, key: "${{ steps.key.outputs.key }}" }
+      - name: Label
+        env: { LABEL: "${{ github.head_ref || github.ref_name }}" }
+        run: jq --arg l "$LABEL" '.label = $l' result.json > head.json
+      - uses: actions/upload-artifact@v4
+        with: { name: head, path: head.json }
+      - if: github.event_name != 'pull_request'
+        run: python3 regression/report.py head.json --markdown >> "$GITHUB_STEP_SUMMARY"
+
+  base:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13.1", cache: pip, cache-dependency-path: regression/requirements.txt }
+      - run: pip install -r regression/requirements.txt
+      # The checkout is the PR merged into its base; HEAD^1 is exactly that base. Its language is measured with
+      # this PR's suite, so when the suite is unchanged the key matches the one the push to main saved.
+      - name: Cache key
+        id: key
+        run: |
+          echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+          echo "key=regression-ubuntu-24.04-py3.13.1-$(python3 regression/run.py "$SUITE" --fingerprint)-$(git rev-parse HEAD^1:research)" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache/restore@v4
+        with: { path: result.json, key: "${{ steps.key.outputs.key }}" }
+      - if: steps.cache.outputs.cache-hit != 'true'
+        env: { BASE: "${{ steps.key.outputs.sha }}" }
+        run: python3 regression/run.py "$SUITE" --ref "$BASE" -o result.json
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: result.json, key: "${{ steps.key.outputs.key }}" }
+      - name: Label
+        env: { LABEL: "${{ github.base_ref }}" }
+        run: jq --arg l "$LABEL" '.label = $l' result.json > base.json
+      - uses: actions/upload-artifact@v4
+        with: { name: base, path: base.json }
+
+  report:
+    if: github.event_name == 'pull_request'
+    needs: [head, base]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13.1", cache: pip, cache-dependency-path: regression/requirements.txt }
+      - run: pip install -r regression/requirements.txt
+      - uses: actions/download-artifact@v4
+      - run: |
+          python3 regression/report.py base/base.json head/head.json --markdown > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Post or update the PR comment
+        continue-on-error: true  # fork PRs get a read-only token; the job summary still has the report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          { echo '<!-- chirp-regression -->'; cat report.md; echo; echo "[Run details]($RUN_URL)"; } > body.md
+          id=$(gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- chirp-regression -->"))) | .id' | head -n1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@body.md
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@body.md
+          fi
