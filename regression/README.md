@@ -32,7 +32,7 @@ phrase ─► target.text_to_tokens ─► synth ─► channel.apply(condition,
 ```
 
 Suite v1 has:
-- **Phrasebook:** 178 English phrases for the festival use case, in groups: short, meetup, status, question, numbers, help, long, spelled. The input is English, so the vocabulary's condensing rules are part of what's tested, including which words it has to spell out.
+- **Phrasebook:** 180 English phrases for the festival use case, in groups: short, meetup, status, question, numbers, help, long, spelled. The input is English, so the vocabulary's condensing rules are part of what's tested, including which words it has to spell out.
 - **Random words:** every lexicon word twice, shuffled into 5-word messages (about 124 messages). This covers the whole sound dictionary, not just frequent words.
 - **Conditions:**
 
@@ -64,15 +64,17 @@ Pitfalls:
 - Noise is set against a fixed playback level, not the message's own loudness. Every target's audio is scaled to the same peak first, as a phone at full volume would play it. So a vocabulary with peakier sounds really is quieter on average, as it would be on a real speaker.
 - Each message gets one noise bank from a seed derived from its text, built from 16-second chunks. Every condition and every version hear the same crowd, music and echo for that message, even if one version's message is longer, so comparisons are paired and much tighter than two independent runs.
 - Targets run in fresh (spawned) worker processes with their own directory first on the import path, so modules from two versions never mix.
-- Each results file records the suite fingerprint (a hash of the suite files, `channel.py`, `worker.py`, `run.py` and the pinned library versions) and the target's commit and file hash. `report.py` refuses to compare runs with different fingerprints.
+- Each results file records the suite fingerprint (a hash of the suite files, `suite.py`, `channel.py`, `worker.py` and the pinned library versions) and the target's commit and file hash. `report.py` refuses to compare runs with different fingerprints.
 
 ## Changing the suite
 
-Changing a phrase, a condition, `channel.py`, `worker.py`, `run.py` or the library pins changes the fingerprint, and old results stop being comparable. Re-running a baseline is cheap (`--ref`), so fix bugs in place. Make a new suite directory (`v2`) when the content changes meaningfully, and delete the old one once nothing refers to it.
+Changing a phrase, a condition, `suite.py`, `channel.py`, `worker.py` or the library pins changes the fingerprint, and old results stop being comparable. Re-running a baseline is cheap (`--ref`), so fix bugs in place. Make a new suite directory (`v2`) when the content changes meaningfully, and delete the old one once nothing refers to it.
 
 ## CI
 
-`.github/workflows/regression.yml` runs on pull requests and pushes to `main` that touch `research/` or `regression/`. On a PR it runs the PR's language and the base branch's language (both with the PR's suite), and posts the paired report as one PR comment, updated on each push, and in the job summary. Results are cached by (suite fingerprint, `research/` tree), so the base run is usually a cache hit from the last push to `main`.
+`.github/workflows/regression.yml` runs on pull requests and pushes to `main` that touch `research/`, `regression/` or the workflow (markdown-only changes are skipped). On a PR it runs the PR's language and the base branch's language, both with the PR's suite, and posts the paired report in the job summary and as one PR comment, updated on each push.
+
+Results are cached by (runner image and Python version, suite fingerprint, `research/` tree). After a push to `main` has run, PRs on that base reuse its result instead of rerunning it. Caches unused for 7 days expire, and a PR that changes the suite always reruns both.
 
 It never blocks a merge: it isn't a required check. It shows a red X only if the harness itself crashes. On fork PRs the comment step can't write, and the report is only in the job summary.
 

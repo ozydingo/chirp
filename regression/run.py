@@ -7,8 +7,9 @@
   python3 regression/run.py v1 --quick                  # a quarter of the messages; not comparable to full runs
 Then: python3 regression/report.py <results.json> [<other results.json>]
 """
-import argparse, glob, hashlib, io, json, multiprocessing as mp, os, re, subprocess, sys, tarfile, tempfile, time
-import numpy as np
+import argparse, glob, io, json, multiprocessing as mp, os, re, subprocess, sys, tarfile, tempfile, time
+
+from suite import digest, load_suite, random_messages
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -23,9 +24,9 @@ def checkout_ref(ref):
     tree = git("rev-parse", f"{ref}:research").decode().strip()
     d = os.path.join(HERE, ".cache", tree)
     if not os.path.isdir(os.path.join(d, "research")):
-        tmp = tempfile.mkdtemp(dir=os.path.join(HERE, ".cache") if os.path.isdir(os.path.join(HERE, ".cache")) else None)
+        os.makedirs(os.path.join(HERE, ".cache"), exist_ok=True)
+        tmp = tempfile.mkdtemp(dir=os.path.join(HERE, ".cache"))  # same filesystem as d, so the rename works
         tarfile.open(fileobj=io.BytesIO(git("archive", ref, "research"))).extractall(tmp, filter="data")
-        os.makedirs(os.path.dirname(d), exist_ok=True)
         os.rename(tmp, d)  # atomic: an interrupted extraction never looks complete
     return os.path.join(d, "research"), git("rev-parse", ref).decode().strip()
 
@@ -37,40 +38,6 @@ def find_module(d):
     if len(mods) != 1:
         sys.exit(f"expected one vN.py with decode() in {d}, found {mods or 'none'}; pass --module")
     return mods[0]
-
-
-def digest(paths, base=ROOT):
-    h = hashlib.sha256()
-    for p in sorted(paths, key=lambda p: os.path.relpath(p, base)):
-        h.update(os.path.relpath(p, base).encode()); h.update(open(p, "rb").read())
-    return h.hexdigest()[:16]
-
-
-def load_suite(name):
-    d = os.path.join(HERE, "suites", name)
-    if not os.path.isdir(d):
-        sys.exit(f"no suite {name!r} in {os.path.join(HERE, 'suites')}")
-    spec = json.load(open(os.path.join(d, "suite.json")))
-    phrases, group = [], None
-    for line in open(os.path.join(d, "phrases.txt")):
-        line = line.strip()
-        if line.startswith("## "):
-            group = line[3:].strip()
-        elif line and not line.startswith("#"):
-            phrases.append((group, line))
-    # the suite's identity: its files, the code that draws messages, plays the channel and scores, and the pinned libraries
-    files = glob.glob(os.path.join(d, "*")) + [os.path.join(HERE, f) for f in ("channel.py", "worker.py", "run.py", "requirements.txt")]
-    return spec, phrases, digest(files)
-
-
-def random_messages(suite, lex, spec):
-    """Balanced draw: every lexicon word appears `repeats` times, in seeded random order, k words per message."""
-    import worker
-    rng = np.random.default_rng(worker.seed(suite, "random-words"))
-    toks = sorted(lex)
-    seq = np.concatenate([rng.permutation(toks) for _ in range(spec["repeats"])]).tolist()
-    k = spec["words_per_message"]
-    return [seq[i:i + k] for i in range(0, len(seq), k)]
 
 
 def main():

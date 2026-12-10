@@ -4,7 +4,7 @@ The target contract (every language version since v1.2 meets it):
   text_to_tokens(text) -> tokens     tokens_to_seq(tokens) -> seq     synth(seq, rng) -> audio at 48 kHz
   decode(audio) -> {"toks", "ok"}    LEX: token -> tuple of notes (shape, a, b, texture, long)
 """
-import hashlib, importlib, sys
+import importlib, sys
 import numpy as np
 
 T = None  # the target module
@@ -14,14 +14,10 @@ PAUSES = {",", "."}  # comma and stop come from pause length: scored separately 
 
 def init(target_dir, module, conds):
     global T, CONDS
-    import channel  # noqa: F401  before the target goes on the path, so a target file can't shadow it
+    import channel, suite  # noqa: F401  before the target goes on the path, so a target file can't shadow them
     sys.path.insert(0, target_dir)
     T = importlib.import_module(module)
     CONDS = conds
-
-
-def seed(*parts):
-    return int.from_bytes(hashlib.sha256("|".join(map(str, parts)).encode()).digest()[:8], "little")
 
 
 def note_kind(s):
@@ -77,6 +73,7 @@ def missed(a, b):
 def run_message(msg):
     """msg: {suite, group, key, text | toks}. Synthesizes once, then decodes through every condition."""
     import channel
+    from suite import seed
     toks = T.text_to_tokens(msg["text"]) if "text" in msg else list(msg["toks"])
     x = np.asarray(T.synth(T.tokens_to_seq(toks), np.random.default_rng(seed(msg["suite"], msg["group"], msg["key"], "synth"))), float)
     bank = channel.Bank(seed(msg["suite"], msg["group"], msg["key"], "channel"), int(len(x) * 1.01) + 1)
