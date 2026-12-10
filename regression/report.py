@@ -42,8 +42,8 @@ class Run:
             ts = [m["trials"][c] for c in conds]
             if what == "acc":
                 num.append(sum(t["exact"] for t in ts)); den.append(len(ts))
-            elif what == "wer":
-                num.append(sum(t["edits"] for t in ts)); den.append(n * len(ts))
+            elif what == "wer":  # capped per message: a garbage decode counts as all wrong, not more, so floor conditions don't dominate
+                num.append(sum(min(t["edits"], n) for t in ts)); den.append(n * len(ts))
             elif what == "check":
                 num.append(sum(t["ok"] for t in ts)); den.append(len(ts))
             elif what == "pause":  # pause errors among messages whose words were right

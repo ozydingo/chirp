@@ -54,6 +54,7 @@ SNR is measured inside the phone speaker band (700–7000 Hz), for the message a
 - **Comparison mode** shows head's value and the change from base. ▲ (better) or ▼ (worse) marks a change unlikely to be noise, from a paired permutation test: p < 0.05 on the headline, p < 0.01 in the larger tables, which have many cells. Unmarked changes are within noise.
 
 Pitfalls:
+- Word error rate counts at most a message's own word count per message, so a decode full of inserted words counts as all wrong, not as 300% wrong. Otherwise the hardest condition would dominate every pooled number.
 - Exact-match and WER on phrases are scored against each version's own condensed tokens. If a version folds or drops more words, that never counts as an error, and WER's denominator changes. Random-word WER doesn't have this problem.
 - Random-word messages are drawn from each version's own lexicon, so when the lexicon grows they test different words.
 - False accepts (check word passed, text wrong) are rare, single-digit counts; only a big excess over chance (about 1 in 128 wrong decodes) means something.
