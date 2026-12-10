@@ -21,6 +21,7 @@ Environment knobs for experiments:
 - `V3_KC`, `V3_M0`: click evidence weight and margin.
 - `V3_WT`: texture weight.
 - `V3_TEXW`: texture's share of word distance.
+- `V3_LEXSEED`: tie-break seed for building the lexicon (default 11). Other seeds give equally principled reshuffles of which word gets which sound.
 
 The `V2_*` names are inherited from v1.2 and still apply.
 

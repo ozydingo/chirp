@@ -1,0 +1,17 @@
+{
+  "description": "Suite v1 (AND-27): 178-phrase festival phrasebook plus balanced random words, through crowd, room, slapback and music.",
+  "random_words": {"repeats": 2, "words_per_message": 5},
+  "quick_every": 4,
+  "conditions": [
+    {"name": "clean",    "noise": "none"},
+    {"name": "crowd+10", "noise": "crowd", "snr": 10},
+    {"name": "crowd0",   "noise": "crowd", "snr": 0},
+    {"name": "crowd-5",  "noise": "crowd", "snr": -5},
+    {"name": "crowd-10", "noise": "crowd", "snr": -10},
+    {"name": "room",     "noise": "crowd", "snr": 10, "room": [0.8, -6]},
+    {"name": "slapback", "noise": "crowd", "snr": 10, "slapback": true},
+    {"name": "music",    "noise": "music", "snr": 0}
+  ],
+  "headline_excludes": ["clean"],
+  "snr50_conditions": ["crowd+10", "crowd0", "crowd-5", "crowd-10"]
+}
