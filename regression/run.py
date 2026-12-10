@@ -81,9 +81,12 @@ def main():
     ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count())
     ap.add_argument("-o", "--out", help="results file (default: regression/results/<suite>-<label>.json)")
     ap.add_argument("--label", help="name for this run in reports (default: ref, or the directory)")
+    ap.add_argument("--fingerprint", action="store_true", help="print the suite's fingerprint and exit")
     a = ap.parse_args()
 
     spec, phrases, suite_fp = load_suite(a.suite)
+    if a.fingerprint:
+        return print(suite_fp)
     sha = None
     if a.ref:
         target, sha = checkout_ref(a.ref)
