@@ -42,14 +42,16 @@ Suite v1 has:
 | crowd+10, crowd0, crowd-5, crowd-10 | 8-voice crowd babble plus stray whistles at that SNR |
 | room | crowd +10 dB in a reverberant hall (0.8 s, direct sound 6 dB below the reverb) |
 | slapback | crowd +10 dB plus one echo off a wall (80–250 ms later, 2–8 dB quieter) |
-| music | festival music at 0 dB: drums, bass, chords and a lead whose harmonics cross the chirp band |
+| music | festival music at +10 dB: drums, bass, chords and a lead whose harmonics cross the chirp band |
+
+SNR is measured inside the phone speaker band (700–7000 Hz), for the message and for every noise alike, so "crowd +10" and "music +10" mean the same level of in-band noise. This is about 3 dB harsher than `research/noise.py`'s full-band numbers for crowd, so suite results don't continue the older tables in `docs/results.md`.
 
 ## Reading the report
 
 - **Headline:** phrasebook messages exactly right, phrasebook word error rate, random-word error rate (all pooled over the noisy conditions), the crowd level at which half of phrases get through, and mean phrase length.
 - **By condition** and **by group** tables. Group × condition cells are never shown: at 15–30 messages each they're mostly noise.
 - **Text-side columns** (words per message, share spelled out, seconds) come from the vocabulary alone, without decoding. Watch seconds next to accuracy: longer sounds are the easiest accidental win.
-- **Comparison mode** shows head's value and the change from base. ▲ or ▼ marks a change whose 95% paired interval excludes zero; unmarked changes are within noise.
+- **Comparison mode** shows head's value and the change from base. ▲ (better) or ▼ (worse) marks a change unlikely to be noise, from a paired permutation test: p < 0.05 on the headline, p < 0.01 in the larger tables, which have many cells. Unmarked changes are within noise.
 
 Pitfalls:
 - Exact-match and WER on phrases are scored against each version's own condensed tokens. If a version folds or drops more words, that never counts as an error, and WER's denominator changes. Random-word WER doesn't have this problem.
@@ -59,14 +61,14 @@ Pitfalls:
 ## Fair comparison
 
 - The channel (`channel.py`) belongs to the suite, not to the language, so a target's own `research/noise.py` can't change the test.
-- Noise is set against a fixed playback level, not the message's own loudness. Every target's audio is scaled to the same peak first.
-- Each message gets one noise bank from a seed derived from its text. Every condition and every version hear the same crowd, music and echo for that message, so comparisons are paired and much tighter than two independent runs.
+- Noise is set against a fixed playback level, not the message's own loudness. Every target's audio is scaled to the same peak first, as a phone at full volume would play it. So a vocabulary with peakier sounds really is quieter on average, as it would be on a real speaker.
+- Each message gets one noise bank from a seed derived from its text, built from 16-second chunks. Every condition and every version hear the same crowd, music and echo for that message, even if one version's message is longer, so comparisons are paired and much tighter than two independent runs.
 - Targets run in fresh (spawned) worker processes with their own directory first on the import path, so modules from two versions never mix.
-- Each results file records the suite fingerprint (a hash of the suite files, `channel.py` and `worker.py`) and the target's commit and file hash. `report.py` refuses to compare runs with different fingerprints.
+- Each results file records the suite fingerprint (a hash of the suite files, `channel.py`, `worker.py`, `run.py` and the pinned library versions) and the target's commit and file hash. `report.py` refuses to compare runs with different fingerprints.
 
 ## Changing the suite
 
-Changing a phrase, a condition, `channel.py` or `worker.py` changes the fingerprint, and old results stop being comparable. Re-running a baseline is cheap (`--ref`), so fix bugs in place. Make a new suite directory (`v2`) when the content changes meaningfully, and delete the old one once nothing refers to it.
+Changing a phrase, a condition, `channel.py`, `worker.py`, `run.py` or the library pins changes the fingerprint, and old results stop being comparable. Re-running a baseline is cheap (`--ref`), so fix bugs in place. Make a new suite directory (`v2`) when the content changes meaningfully, and delete the old one once nothing refers to it.
 
 ## CI
 
